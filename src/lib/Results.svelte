@@ -1,0 +1,67 @@
+<script lang="ts">
+  import { onMount } from "svelte";
+  import Avatar from "./Avatar.svelte";
+  import MetricGaugePopover from "./MetricGaugePopover.svelte";
+  import { metrics, formatMetric, metricRange, recordMetric, type MetricKey } from "./metrics.ts";
+  import type { MeasurementRecord, Profile } from "./types.ts";
+  export let record: MeasurementRecord;
+  export let profiles: Profile[];
+  export let onClose: () => void;
+  export let onAssign: (id: string, personId: string) => boolean;
+  export let onAdd: () => void;
+  export let notice: string;
+  export let onDismiss: () => void;
+  let expanded = false;
+  let dialog: HTMLDialogElement;
+  onMount(() => dialog.showModal());
+  $: person = profiles.find(p => p.id === record.personId);
+  const primary: MetricKey[] = ["bodyFat", "muscleMass", "water", "bmi", "bodyScore", "visceralFat"];
+  const remaining = (Object.keys(metrics) as MetricKey[]).filter(key => !primary.includes(key));
+</script>
+
+<dialog bind:this={dialog} class="results" aria-label="Measurement details" oncancel={(event) => { event.preventDefault(); onClose(); }} onkeydown={(event) => { if (event.key === "Escape") { event.preventDefault(); onClose(); } }}>
+  <div class="result-content">
+    <button class="result-close" aria-label="Close results" onclick={onClose}>×</button>
+    {#if notice}<div class="notice" role="alert">{notice}<button class="icon-button" aria-label="Dismiss error" onclick={onDismiss}>×</button></div>{/if}
+    <div class="result-hero">
+      <div class="result-avatar"><Avatar sex={person?.sex}/><span class="complete-mark" aria-label="Complete">✓</span></div>
+      <div class="result-weight"><strong>{record.weight.toFixed(1)}</strong><span>kg</span></div>
+      {#if person}<span class="result-person">{person.name}</span>{/if}
+    </div>
+    {#if !person}
+      <div class="assign-result">
+        <label>Assign to <select value="" onchange={(event) => { if (!onAssign(record.id, event.currentTarget.value)) event.currentTarget.value = ""; }}><option value="" disabled>Choose a person</option>{#each profiles as profile}<option value={profile.id}>{profile.name}</option>{/each}</select></label>
+        <button class="button" onclick={onAdd}>Add person</button>
+      </div>
+    {:else if record.calculationError}
+      <p class="result-message">Could not calculate estimates: {record.calculationError}</p>
+    {:else if record.ignoreImpedance}
+      <p class="result-message">Impedance readings ignored.</p>
+    {:else if record.missingImpedance}
+      <p class="result-message">This method needs {person.mode === "s400" || person.mode === "xiaomi_home" ? "both impedance readings" : "an impedance reading"} for all estimates.</p>
+    {/if}
+    <div class="results-grid">
+      {#each primary as key, i}
+        {@const range = metricRange(key, recordMetric(record, key), person?.sex ?? "male", record.metrics?.bodyScorePenalties)}
+        <div class="result-card" class:has-gauge={range !== null} style={`--i:${i}`}>
+          <strong>{formatMetric(recordMetric(record, key), key)}</strong>
+          <span>{metrics[key][0]}</span>
+          {#if range}<MetricGaugePopover {range} title={metrics[key][0]}/>{/if}
+        </div>
+      {/each}
+    </div>
+    <details bind:open={expanded} class="more-results">
+      <summary>See all measurements</summary>
+      <div class="results-grid">
+        {#each remaining as key, i}
+          {@const range = metricRange(key, recordMetric(record, key), person?.sex ?? "male", record.metrics?.bodyScorePenalties)}
+          <div class="result-card" class:has-gauge={range !== null} style={`--i:${i}`}>
+            <strong>{formatMetric(recordMetric(record, key), key)}</strong>
+            <span>{metrics[key][0]}</span>
+            {#if range}<MetricGaugePopover {range} title={metrics[key][0]}/>{/if}
+          </div>
+        {/each}
+      </div>
+    </details>
+  </div>
+</dialog>

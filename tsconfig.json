@@ -1,0 +1,13 @@
+{
+  "extends": "$app/tsconfig",
+  "include": ["src", "test", "*"],
+  "exclude": ["src/service-worker", "src/service-worker.ts"],
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": false,
+    "strict": true,
+    "allowImportingTsExtensions": true,
+    "types": ["$app/types", "node", "web-bluetooth"],
+    "skipLibCheck": true
+  }
+}

@@ -1,5 +1,8 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import Check from "@lucide/svelte/icons/check";
+  import UserPlus from "@lucide/svelte/icons/user-plus";
+  import X from "@lucide/svelte/icons/x";
   import Avatar from "./Avatar.svelte";
   import MetricGaugePopover from "./MetricGaugePopover.svelte";
   import { metrics, formatMetric, metricRange, recordMetric, type MetricKey } from "./metrics.ts";
@@ -21,17 +24,17 @@
 
 <dialog bind:this={dialog} class="results" aria-label="Measurement details" oncancel={(event) => { event.preventDefault(); onClose(); }} onkeydown={(event) => { if (event.key === "Escape") { event.preventDefault(); onClose(); } }}>
   <div class="result-content">
-    <button class="result-close" aria-label="Close results" onclick={onClose}>×</button>
-    {#if notice}<div class="notice" role="alert">{notice}<button class="icon-button" aria-label="Dismiss error" onclick={onDismiss}>×</button></div>{/if}
+    <button class="result-close" aria-label="Close results" onclick={onClose}><X size={20}/></button>
+    {#if notice}<div class="notice" role="alert">{notice}<button class="icon-button" aria-label="Dismiss error" onclick={onDismiss}><X size={16}/></button></div>{/if}
     <div class="result-hero">
-      <div class="result-avatar"><Avatar sex={person?.sex}/><span class="complete-mark" aria-label="Complete">✓</span></div>
+      <div class="result-avatar"><Avatar sex={person?.sex}/><span class="complete-mark" aria-label="Complete"><Check size={14} strokeWidth={3}/></span></div>
       <div class="result-weight"><strong>{record.weight.toFixed(1)}</strong><span>kg</span></div>
       {#if person}<span class="result-person">{person.name}</span>{/if}
     </div>
     {#if !person}
       <div class="assign-result">
         <label>Assign to <select value="" onchange={(event) => { if (!onAssign(record.id, event.currentTarget.value)) event.currentTarget.value = ""; }}><option value="" disabled>Choose a person</option>{#each profiles as profile}<option value={profile.id}>{profile.name}</option>{/each}</select></label>
-        <button class="button" onclick={onAdd}>Add person</button>
+        <button class="button icon-btn" onclick={onAdd}><UserPlus size={15}/> Add person</button>
       </div>
     {:else if record.calculationError}
       <p class="result-message">Could not calculate estimates: {record.calculationError}</p>

@@ -1,4 +1,14 @@
 <script lang="ts">
+  import Battery from "@lucide/svelte/icons/battery";
+  import Bluetooth from "@lucide/svelte/icons/bluetooth";
+  import Download from "@lucide/svelte/icons/download";
+  import Ellipsis from "@lucide/svelte/icons/ellipsis";
+  import HeartPulse from "@lucide/svelte/icons/heart-pulse";
+  import Maximize2 from "@lucide/svelte/icons/maximize-2";
+  import Pencil from "@lucide/svelte/icons/pencil";
+  import Scale from "@lucide/svelte/icons/scale";
+  import Trash2 from "@lucide/svelte/icons/trash-2";
+  import UserPlus from "@lucide/svelte/icons/user-plus";
   import Avatar from "./Avatar.svelte";
   import MetricGaugePopover from "./MetricGaugePopover.svelte";
   import TrendChart from "./TrendChart.svelte";
@@ -49,9 +59,9 @@
       {#each data.profiles as profile}
         <button class:chosen={data.selectedId === profile.id} class="person-chip" aria-pressed={data.selectedId === profile.id} onclick={() => onSelect(profile.id)}><span class="mini-avatar"><Avatar sex={profile.sex}/></span>{profile.name}</button>
       {/each}
-      <button class="button small" onclick={onAdd}>+ Person</button>
+      <button class="button small icon-btn" onclick={onAdd} title="Add person" aria-label="Add person"><UserPlus size={15}/></button>
     </div>
-    {#if person}<button class="button small" onclick={() => onEdit(person)}>Edit profile</button>{/if}
+    {#if person}<button class="button small icon-btn" onclick={() => onEdit(person)} title="Edit profile" aria-label="Edit profile"><Pencil size={15}/></button>{/if}
   </div>
   <div class="dashboard-top">
     <section class="panel scale-panel">
@@ -62,18 +72,18 @@
       </div>
       {#if !["connected", "listening", "connecting", "waiting"].includes(connection.status)}
         <div class="scale-actions">
-          <button class="primary" onclick={onConnect}>Connect</button>
+          <button class="primary icon-btn" onclick={onConnect}><Bluetooth size={16}/> Connect</button>
         </div>
       {/if}
       {#if isS400 && connection.status === "connected" && scaleStatus}
         <div class="scale-controls">
           <div class="scale-meta">
-            {#if scaleStatus.battery !== null}<span>Battery {scaleStatus.battery}%</span>{/if}
+            {#if scaleStatus.battery !== null}<span class="meta-chip" title="Battery"><Battery size={14}/> {scaleStatus.battery}%</span>{/if}
             {#if scaleStatus.unit}
-              <button class="link-button" disabled={scaleBusy} onclick={() => onSetUnit(scaleStatus?.unit === "kg" ? "lb" : "kg")}>Unit: {scaleStatus.unit}</button>
+              <button class="link-button icon-btn" disabled={scaleBusy} title="Toggle unit" onclick={() => onSetUnit(scaleStatus?.unit === "kg" ? "lb" : "kg")}><Scale size={14}/> {scaleStatus.unit}</button>
             {/if}
             {#if scaleStatus.heartRateDetection !== null}
-              <button class="link-button" disabled={scaleBusy} onclick={() => onSetHeartRate(!scaleStatus?.heartRateDetection)}>HR: {scaleStatus.heartRateDetection ? "On" : "Off"}</button>
+              <button class="link-button icon-btn" disabled={scaleBusy} title="Toggle heart rate detection" onclick={() => onSetHeartRate(!scaleStatus?.heartRateDetection)}><HeartPulse size={14}/> {scaleStatus.heartRateDetection ? "On" : "Off"}</button>
             {/if}
             {#if scaleStatus.workMode}
               <select class="mode-select" aria-label="Scale work mode" disabled={scaleBusy} value={scaleStatus.workMode} onchange={(event) => onSetWorkMode(event.currentTarget.value as WorkMode)}>
@@ -89,7 +99,7 @@
       {/if}
     </section>
     <section class="panel latest-panel">
-      <div class="section-heading"><h2 class="eyebrow">Latest measurement{#if latest} · {new Date(latest.receivedAt).toLocaleString()}{/if}</h2>{#if latest}<button class="link-button" onclick={() => onOpenRecord(latest)}>See all</button>{/if}</div>
+      <div class="section-heading"><h2 class="eyebrow">Latest measurement{#if latest} · {new Date(latest.receivedAt).toLocaleString()}{/if}</h2>{#if latest}<button class="link-button icon-btn" onclick={() => onOpenRecord(latest)} title="See all measurements"><Maximize2 size={14}/> See all</button>{/if}</div>
       {#if latest}
         {@const weightDelta = metricDelta(latest, previous, "weight")}
         <div class="latest-grid">
@@ -141,7 +151,7 @@
     <div class="section-heading"><h2 class="eyebrow">{showUnassigned ? "Unassigned" : "History"}</h2>
       <div class="history-actions">
         {#if unassignedCount || showUnassigned}<button class="link-button" onclick={() => { showUnassigned = !showUnassigned; actionId = null; editingId = null; limit = 15; }}>{showUnassigned ? "Back to history" : `Unassigned (${unassignedCount})`}</button>{/if}
-        {#if visible.length}<button class="button small" onclick={() => onExportCsv(showUnassigned ? null : data.selectedId)}>Export CSV</button>{/if}
+        {#if visible.length}<button class="button small icon-btn" onclick={() => onExportCsv(showUnassigned ? null : data.selectedId)} title="Export CSV" aria-label="Export CSV"><Download size={14}/></button>{/if}
       </div>
     </div>
     {#if visible.length}
@@ -153,7 +163,7 @@
               <td><button class="table-date" onclick={() => onOpenRecord(record)}>{new Date(record.receivedAt).toLocaleString()}</button></td>
               <td><strong>{record.weight.toFixed(1)}</strong></td>
               {#each historyMetrics as key}<td>{formatMetric(recordMetric(record, key), key)}</td>{/each}
-              <td><button class="icon-button" aria-label="Measurement actions" aria-expanded={actionId === record.id} onclick={() => { actionId = actionId === record.id ? null : record.id; editingId = null; }}>⋯</button></td>
+              <td><button class="icon-button" aria-label="Measurement actions" aria-expanded={actionId === record.id} onclick={() => { actionId = actionId === record.id ? null : record.id; editingId = null; }}><Ellipsis size={16}/></button></td>
             </tr>
             {#if actionId === record.id}
               <tr><td colspan="7">
@@ -165,9 +175,9 @@
                       <button class="primary" type="submit">Save</button><button class="button" type="button" onclick={() => editingId = null}>Cancel</button>
                     </form>
                   {:else}
-                    <button class="button small" onclick={() => startEdit(record)}>Edit</button>
+                    <button class="button small icon-btn" onclick={() => startEdit(record)} title="Edit" aria-label="Edit"><Pencil size={14}/></button>
                     <label class="move-record">Move to <select aria-label="Move measurement to" value={record.personId || ""} onchange={(event) => { if (onAssign(record.id, event.currentTarget.value)) actionId = null; else event.currentTarget.value = record.personId || ""; }}><option value="">Unassigned</option>{#each data.profiles as p}<option value={p.id}>{p.name}</option>{/each}</select></label>
-                    <button class="button small" onclick={() => onDeleteRecord(record)}>Delete</button>
+                    <button class="button small icon-btn" onclick={() => onDeleteRecord(record)} title="Delete" aria-label="Delete"><Trash2 size={14}/></button>
                   {/if}
                 </div>
               </td></tr>

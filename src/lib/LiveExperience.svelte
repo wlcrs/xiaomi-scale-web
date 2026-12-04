@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import X from "@lucide/svelte/icons/x";
   import Avatar from "./Avatar.svelte";
   import type { LiveResultStage } from "./metrics.ts";
   import type { Profile, Reading } from "./types.ts";
@@ -16,8 +17,8 @@
 </script>
 
 <dialog bind:this={dialog} class="live-experience" aria-label="Live weigh-in" oncancel={(event) => { event.preventDefault(); onClose(); }} onkeydown={(event) => { if (event.key === "Escape") { event.preventDefault(); onClose(); } }}>
-  <button class="result-close" aria-label="Close live weigh-in" onclick={onClose}>×</button>
-  {#if notice}<div class="notice overlay-notice" role="alert">{notice}<button class="icon-button" aria-label="Dismiss error" onclick={onDismiss}>×</button></div>{/if}
+  <button class="result-close" aria-label="Close live weigh-in" onclick={onClose}><X size={20}/></button>
+  {#if notice}<div class="notice overlay-notice" role="alert">{notice}<button class="icon-button" aria-label="Dismiss error" onclick={onDismiss}><X size={16}/></button></div>{/if}
   <div class="live-center">
     <div class="live-ring" class:stable={reading.type !== "broadcast" && reading.stable} class:body-fat={stage?.unit === "%"} class:heart-rate={stage?.unit === "bpm"}>
       <div class="ring-inner" aria-live="polite">

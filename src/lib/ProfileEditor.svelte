@@ -1,4 +1,7 @@
 <script lang="ts">
+  import Save from "@lucide/svelte/icons/save";
+  import Trash2 from "@lucide/svelte/icons/trash-2";
+  import X from "@lucide/svelte/icons/x";
   import type { Profile, ProfileInput } from "./types.ts";
   export let person: Profile | null = null;
   export let profiles: Profile[] = [];
@@ -21,7 +24,7 @@
 </script>
 
 <section class="panel form-panel">
-  <div class="section-heading"><h2>{person ? "Edit profile" : "Add a person"}</h2><button class="icon-button" aria-label="Close" onclick={onCancel}>×</button></div>
+  <div class="section-heading"><h2>{person ? "Edit profile" : "Add a person"}</h2><button class="icon-button" aria-label="Close" onclick={onCancel}><X size={18}/></button></div>
   <form onsubmit={(event) => { event.preventDefault(); onSave({ id: person?.id, name, sex, birthday, height, mode, scaleProfileId }); }}>
     <label>Name <input required maxlength="60" bind:value={name} autocomplete="off"></label>
     <label>Sex used by the formulas
@@ -46,6 +49,6 @@
       </div>
     </label>
     <p class="hint">Profiles with a scale slot are automatically synced to the S400 when connected, and matching measurements are assigned automatically.</p>
-    <div class="actions"><button class="primary" type="submit">Save profile</button>{#if person}<button type="button" class="button" onclick={() => onDelete(person)}>Delete profile</button>{/if}</div>
+    <div class="actions"><button class="primary icon-btn" type="submit"><Save size={15}/> Save profile</button>{#if person}<button type="button" class="button icon-btn" onclick={() => onDelete(person)}><Trash2 size={15}/> Delete profile</button>{/if}</div>
   </form>
 </section>

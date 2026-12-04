@@ -1,4 +1,10 @@
 <script lang="ts">
+  import BluetoothSearching from "@lucide/svelte/icons/bluetooth-searching";
+  import Download from "@lucide/svelte/icons/download";
+  import Save from "@lucide/svelte/icons/save";
+  import Trash2 from "@lucide/svelte/icons/trash-2";
+  import Upload from "@lucide/svelte/icons/upload";
+  import X from "@lucide/svelte/icons/x";
   import type { Credentials, Setup } from "./types.ts";
   import S400 from "./core/protocol.ts";
   export let setup: Setup | null;
@@ -39,10 +45,10 @@
 </script>
 
 <section class="panel form-panel">
-  <div class="section-heading"><h2>Scale settings</h2><button class="icon-button" aria-label="Close" onclick={onClose}>×</button></div>
+  <div class="section-heading"><h2>Scale settings</h2><button class="icon-button" aria-label="Close" onclick={onClose}><X size={18}/></button></div>
   {#if warning}<div class="notice" role="alert">{warning}</div>{/if}
   <p class="hint">{setup?.deviceName || "No scale selected"}</p>
-  <button type="button" class="button" onclick={onChoose}>Choose a different scale</button>
+  <button type="button" class="button icon-btn" onclick={onChoose}><BluetoothSearching size={15}/> Choose a different scale</button>
   <form onsubmit={(event) => { event.preventDefault(); onSave({ token, bleKey, mac }); }}>
     <a href="https://github.com/PiotrMachowski/Xiaomi-cloud-tokens-extractor" target="_blank" rel="noopener noreferrer">Find your credentials</a>
     <label>Token
@@ -55,9 +61,9 @@
     <p class="field-error" id="key-feedback" aria-live="polite">{bleKey && !keyValid ? "Enter 32 hexadecimal characters." : ""}</p>
     <details><summary>Advanced</summary><label>Scale MAC address (optional)<input type="text" bind:value={mac} placeholder="AA:BB:CC:DD:EE:FF" autocomplete="off" spellcheck="false"></label></details>
     <div class="actions">
-      <button class="primary" type="submit">Save locally</button>
-      <button class="button" type="button" disabled={!tokenValid || !keyValid} onclick={download}>Download credentials</button>
-      <button class="button" type="button" onclick={() => { if (onForget()) { token = ""; bleKey = ""; mac = ""; } }}>Forget keys</button>
+      <button class="primary icon-btn" type="submit"><Save size={15}/> Save locally</button>
+      <button class="button icon-btn" type="button" disabled={!tokenValid || !keyValid} onclick={download}><Download size={15}/> Download credentials</button>
+      <button class="button icon-btn" type="button" onclick={() => { if (onForget()) { token = ""; bleKey = ""; mac = ""; } }}><Trash2 size={15}/> Forget keys</button>
     </div>
     <p class="hint">Keys are stored unencrypted on this browser and origin. Downloads are also unencrypted; keep them secure.</p>
   </form>
@@ -65,13 +71,13 @@
     <h3>Backup &amp; Data</h3>
     <p class="hint">Export or restore your profiles, scale configuration, credentials, and weigh-in history.</p>
     <div class="actions">
-      <button class="button" type="button" onclick={onExportBackup}>Export backup (JSON)</button>
-      <button class="button" type="button" onclick={() => backupInput.click()}>Import backup (JSON)</button>
+      <button class="button icon-btn" type="button" onclick={onExportBackup}><Download size={15}/> Export backup (JSON)</button>
+      <button class="button icon-btn" type="button" onclick={() => backupInput.click()}><Upload size={15}/> Import backup (JSON)</button>
       <input bind:this={backupInput} type="file" accept=".json,application/json" hidden onchange={(e) => void handleFile(e, onImportBackup)}>
     </div>
     <div class="actions">
-      <button class="button" type="button" onclick={onExportCsv}>Export weigh-ins (CSV)</button>
-      <button class="button" type="button" onclick={() => csvInput.click()}>Import weigh-ins (CSV)</button>
+      <button class="button icon-btn" type="button" onclick={onExportCsv}><Download size={15}/> Export weigh-ins (CSV)</button>
+      <button class="button icon-btn" type="button" onclick={() => csvInput.click()}><Upload size={15}/> Import weigh-ins (CSV)</button>
       <input bind:this={csvInput} type="file" accept=".csv,text/csv" hidden onchange={(e) => void handleFile(e, onImportCsv)}>
     </div>
   </div>

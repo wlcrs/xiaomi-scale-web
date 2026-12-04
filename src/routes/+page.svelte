@@ -1,5 +1,11 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import Activity from "@lucide/svelte/icons/activity";
+  import Menu from "@lucide/svelte/icons/menu";
+  import SettingsIcon from "@lucide/svelte/icons/settings";
+  import Trash2 from "@lucide/svelte/icons/trash-2";
+  import Unplug from "@lucide/svelte/icons/unplug";
+  import X from "@lucide/svelte/icons/x";
   import Dashboard from "../lib/Dashboard.svelte";
   import ProfileEditor from "../lib/ProfileEditor.svelte";
   import Settings from "../lib/Settings.svelte";
@@ -468,26 +474,26 @@
               <span class="connection-dot" class:online={connection.status === "connected" || connection.status === "listening"}></span>{connection.status === "listening" ? "listening" : connection.status === "connected" ? "connected" : "connecting"}
             </button>
             {#if statusMenuOpen}
-              <nav aria-label="Connection"><button onclick={() => { controller.stop(); statusMenuOpen = false; }}>Disconnect</button></nav>
+              <nav aria-label="Connection"><button class="icon-menu-item" onclick={() => { controller.stop(); statusMenuOpen = false; }}><Unplug size={15}/> Disconnect</button></nav>
             {/if}
           </div>
         {:else}
           <span class="header-status"><span class="connection-dot"></span>offline</span>
         {/if}
       {/if}
-      <div class="menu"><button class="menu-button" aria-label="Menu" aria-expanded={menuOpen} onclick={() => { menuOpen = !menuOpen; statusMenuOpen = false; }}>☰</button>
-        {#if menuOpen}<nav aria-label="Menu"><button onclick={() => { panel = "settings"; menuOpen = false; result = null; closeLive(); }}>Settings</button><button onclick={() => { panel = "diagnostics"; menuOpen = false; result = null; closeLive(); }}>Diagnostics</button></nav>{/if}
+      <div class="menu"><button class="menu-button" aria-label="Menu" aria-expanded={menuOpen} onclick={() => { menuOpen = !menuOpen; statusMenuOpen = false; }}><Menu size={20}/></button>
+        {#if menuOpen}<nav aria-label="Menu"><button class="icon-menu-item" onclick={() => { panel = "settings"; menuOpen = false; result = null; closeLive(); }}><SettingsIcon size={15}/> Settings</button><button class="icon-menu-item" onclick={() => { panel = "diagnostics"; menuOpen = false; result = null; closeLive(); }}><Activity size={15}/> Diagnostics</button></nav>{/if}
       </div>
     </div>
   </header>
-  {#if notice && !(panel === "dashboard" && (liveOpen && reading || result && !liveOpen))}<div class="notice" role="alert">{notice}<button class="icon-button" aria-label="Dismiss error" onclick={() => notice = ""}>×</button></div>{/if}
+  {#if notice && !(panel === "dashboard" && (liveOpen && reading || result && !liveOpen))}<div class="notice" role="alert">{notice}<button class="icon-button" aria-label="Dismiss error" onclick={() => notice = ""}><X size={16}/></button></div>{/if}
   {#if initialized}
     {#if panel === "settings"}
       {#key setup?.deviceId}<Settings {setup} {credentials} warning={settingsWarning} onChoose={() => controller.choose()} onSave={saveCredentials} onForget={forgetCredentials} onExportBackup={exportBackup} onImportBackup={importBackup} onExportCsv={exportCsv} onImportCsv={importCsv} onClose={() => { settingsWarning = ""; panel = "dashboard"; }}/>{/key}
     {:else if panel === "profile"}
       {#key editing?.id}<ProfileEditor person={editing} profiles={data.profiles} onSave={savePerson} onCancel={() => panel = "dashboard"} onDelete={deletePerson}/>{/key}
     {:else if panel === "diagnostics"}
-      <section class="panel form-panel"><div class="section-heading"><h2>Diagnostics</h2><button class="icon-button" aria-label="Close" onclick={() => panel = "dashboard"}>×</button></div><p>{connection.message}</p><ol class="diagnostics">{#each diagnostics as item}<li class:error={item.error}><time>{item.time}</time> {item.message}</li>{/each}</ol><button class="button" onclick={() => diagnostics = []}>Clear</button></section>
+      <section class="panel form-panel"><div class="section-heading"><h2>Diagnostics</h2><button class="icon-button" aria-label="Close" onclick={() => panel = "dashboard"}><X size={18}/></button></div><p>{connection.message}</p><ol class="diagnostics">{#each diagnostics as item}<li class:error={item.error}><time>{item.time}</time> {item.message}</li>{/each}</ol><button class="button icon-btn" onclick={() => diagnostics = []}><Trash2 size={14}/> Clear</button></section>
     {:else}
       <Dashboard {data} {connection} {reading} {scaleStatus} isS400={scaleModel(setup?.deviceName) === "s400"} {scaleBusy} onConnect={connect} onSelect={selectProfile} onSetUnit={(unit) => void runScaleAction(() => controller.setUnit(unit))} onSetHeartRate={(enabled) => void runScaleAction(() => controller.setHeartRateDetection(enabled))} onSetWorkMode={(mode) => void runScaleAction(() => controller.setWorkMode(mode))} onAdd={() => openProfile()} onEdit={openProfile} onAssign={assign} onEditRecord={editMeasurement} onDeleteRecord={deleteRecord} onOpenRecord={record => result = record} onExportCsv={exportCsv}/>
     {/if}

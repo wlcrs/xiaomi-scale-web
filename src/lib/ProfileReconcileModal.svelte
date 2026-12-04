@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import ArrowRight from "@lucide/svelte/icons/arrow-right";
+  import X from "@lucide/svelte/icons/x";
   import BodyComposition from "./core/body-composition.ts";
   import type { Profile, ProfileMismatch } from "./types.ts";
 
@@ -32,7 +34,7 @@
 <dialog bind:this={dialog} class="reconcile-dialog" aria-labelledby="reconcile-title" oncancel={(e) => { e.preventDefault(); onDismiss(); }}>
   <div class="section-heading">
     <h2 id="reconcile-title">Profile mismatch in Slot {mismatch.slot}</h2>
-    <button class="icon-button" aria-label="Close" onclick={onDismiss}>×</button>
+    <button class="icon-button" aria-label="Close" onclick={onDismiss}><X size={18}/></button>
   </div>
   <p class="hint">The profile stored on the scale in slot {mismatch.slot} differs from <strong>{mismatch.site.name}</strong> on this website. Choose how to reconcile them:</p>
 
@@ -56,8 +58,8 @@
   </div>
 
   <div class="reconcile-actions">
-    <button class="primary" disabled={busy} onclick={onUseWebsite}>Website → Scale (overwrite slot {mismatch.slot})</button>
-    <button class="button" disabled={busy} onclick={onUseScale}>Scale → Website (update {mismatch.site.name})</button>
+    <button class="primary icon-btn" disabled={busy} onclick={onUseWebsite}>Website <ArrowRight size={14}/> Scale (overwrite slot {mismatch.slot})</button>
+    <button class="button icon-btn" disabled={busy} onclick={onUseScale}>Scale <ArrowRight size={14}/> Website (update {mismatch.site.name})</button>
   </div>
 
   <form class="reconcile-slot-form" onsubmit={(e) => { e.preventDefault(); onChangeSlot(Number(newSlot)); }}>

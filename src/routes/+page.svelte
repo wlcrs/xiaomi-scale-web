@@ -16,7 +16,7 @@
   import { liveResultStages, type LiveResultStage } from "../lib/metrics.ts";
   import S400 from "../lib/core/protocol.ts";
   import Broadcast from "../lib/core/broadcast.ts";
-  import { createLocalData, validatePerson, createRecord, assignRecord, editRecord, createBackup, parseBackup, reconcileDeviceId, exportWeighInsCsv, importWeighInsCsv } from "../lib/core/local-data.ts";
+  import { createLocalData, validatePerson, createRecord, assignRecord, editRecord, createBackup, parseBackup, reconcileDeviceId, exportWeighInsCsv } from "../lib/core/local-data.ts";
   import { createScaleController } from "../lib/core/scale-controller.ts";
   import { scaleModel } from "../lib/core/mi-scale.ts";
   import { errorMessage, type AppData, type BroadcastPart, type Connection, type Credentials, type FinalMeasurement, type LiveMeasurement, type Measurement, type MeasurementRecord, type Profile, type ProfileInput, type ProfileMismatch, type Reading, type ScaleStatus, type ScaleUnit, type Setup, type WorkMode } from "../lib/types.ts";
@@ -180,15 +180,6 @@
       const day = new Date().toISOString().slice(0, 10);
       downloadFile(`s400-${slug}-weigh-ins-${day}.csv`, csv, "text/csv;charset=utf-8");
       log(`Exported ${records.length} weigh-in(s) to CSV.`);
-    } catch (error) { problem(error); }
-  }
-  function importCsv(text: string) {
-    try {
-      const deviceId = setup?.deviceId || "csv";
-      const result = importWeighInsCsv(text, deviceId, data.profiles, data.history);
-      persist({ ...data, history: result.history });
-      panel = "dashboard";
-      log(`Imported ${result.added} weigh-in(s) from CSV.`);
     } catch (error) { problem(error); }
   }
   function forgetCredentials(): boolean {
@@ -489,7 +480,7 @@
   {#if notice && !(panel === "dashboard" && (liveOpen && reading || result && !liveOpen))}<div class="notice" role="alert">{notice}<button class="icon-button" aria-label="Dismiss error" onclick={() => notice = ""}><X size={16}/></button></div>{/if}
   {#if initialized}
     {#if panel === "settings"}
-      {#key setup?.deviceId}<Settings {setup} {credentials} warning={settingsWarning} onChoose={() => controller.choose()} onSave={saveCredentials} onForget={forgetCredentials} onExportBackup={exportBackup} onImportBackup={importBackup} onExportCsv={exportCsv} onImportCsv={importCsv} onClose={() => { settingsWarning = ""; panel = "dashboard"; }}/>{/key}
+      {#key setup?.deviceId}<Settings {setup} {credentials} warning={settingsWarning} onChoose={() => controller.choose()} onSave={saveCredentials} onForget={forgetCredentials} onExportBackup={exportBackup} onImportBackup={importBackup} onClose={() => { settingsWarning = ""; panel = "dashboard"; }}/>{/key}
     {:else if panel === "profile"}
       {#key editing?.id}<ProfileEditor person={editing} profiles={data.profiles} onSave={savePerson} onCancel={() => panel = "dashboard"} onDelete={deletePerson}/>{/key}
     {:else if panel === "diagnostics"}

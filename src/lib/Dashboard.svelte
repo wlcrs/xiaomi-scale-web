@@ -5,11 +5,13 @@
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import HeartPulse from "@lucide/svelte/icons/heart-pulse";
   import Maximize2 from "@lucide/svelte/icons/maximize-2";
+  import Minimize2 from "@lucide/svelte/icons/minimize-2";
   import Pencil from "@lucide/svelte/icons/pencil";
   import Scale from "@lucide/svelte/icons/scale";
   import Trash2 from "@lucide/svelte/icons/trash-2";
   import UserPlus from "@lucide/svelte/icons/user-plus";
   import Avatar from "./Avatar.svelte";
+  import BodyTypePopover from "./BodyTypePopover.svelte";
   import MetricGaugePopover from "./MetricGaugePopover.svelte";
   import TrendChart from "./TrendChart.svelte";
   import { metrics, formatMetric, metricDelta, metricRange, recordMetric, type MetricKey } from "./metrics.ts";
@@ -33,6 +35,7 @@
   export let onOpenRecord: (record: MeasurementRecord) => void;
   export let onExportCsv: (personId: string | null) => void = () => {};
   let showUnassigned = false;
+  let showAllMetrics = false;
   let actionId: string | null = null;
   let editingId: string | null = null;
   let editWeight = "";
@@ -50,6 +53,8 @@
     ignoreImpedance = record.ignoreImpedance ?? false;
   }
   const top: MetricKey[] = ["bmi", "bodyFat", "muscleMass", "water", "heartRate"];
+  const remaining = (Object.keys(metrics) as MetricKey[]).filter(key => !top.includes(key));
+  $: visibleLatestKeys = showAllMetrics ? [...top, ...remaining] : top;
   const historyMetrics: MetricKey[] = ["bodyFat", "muscleMass", "water", "bmi"];
 </script>
 
@@ -67,7 +72,7 @@
     <section class="panel scale-panel">
       <h2 class="eyebrow">Scale</h2>
       <div class:measuring={reading?.type === "live"} class="scale-display">
-        <div class="scale-weight">{reading ? reading.weight.toFixed(1) : "—"}<span>kg</span></div>
+        <div class="scale-weight" class:empty-weight={!reading}>{reading ? reading.weight.toFixed(1) : "--"}<span>kg</span></div>
         <p>{reading?.status || connection.message}</p>
       </div>
       {#if !["connected", "listening", "connecting", "waiting"].includes(connection.status)}
@@ -99,7 +104,7 @@
       {/if}
     </section>
     <section class="panel latest-panel">
-      <div class="section-heading"><h2 class="eyebrow">Latest measurement{#if latest} · {new Date(latest.receivedAt).toLocaleString()}{/if}</h2>{#if latest}<button class="link-button icon-btn" onclick={() => onOpenRecord(latest)} title="See all measurements"><Maximize2 size={14}/> See all</button>{/if}</div>
+      <div class="section-heading"><h2 class="eyebrow">Latest measurement{#if latest} · {new Date(latest.receivedAt).toLocaleString()}{/if}</h2>{#if latest}<button class="link-button icon-btn" onclick={() => showAllMetrics = !showAllMetrics} title={showAllMetrics ? "Show fewer measurements" : "See all measurements"}>{#if showAllMetrics}<Minimize2 size={14}/> Show less{:else}<Maximize2 size={14}/> See all{/if}</button>{/if}</div>
       {#if latest}
         {@const weightDelta = metricDelta(latest, previous, "weight")}
         <div class="latest-grid">
@@ -120,10 +125,11 @@
             </div>
             <span>Weight</span>
           </div>
-          {#each top as key}
+          {#each visibleLatestKeys as key}
             {@const delta = metricDelta(latest, previous, key)}
-            {@const range = metricRange(key, recordMetric(latest, key), person?.sex ?? "male")}
-            <div class="metric-card" class:has-gauge={range !== null}>
+            {@const range = metricRange(key, recordMetric(latest, key), person?.sex ?? "male", latest.metrics?.bodyScorePenalties)}
+            {@const showBodyType = key === "bodyType" && !!latest.metrics?.bodyType}
+            <div class="metric-card" class:has-gauge={range !== null || showBodyType}>
               <div class="metric-value-row">
                 <strong>{formatMetric(recordMetric(latest, key), key)}</strong>
                 {#if delta}
@@ -139,7 +145,11 @@
                 {/if}
               </div>
               <span>{metrics[key][0]}</span>
-              {#if range}<MetricGaugePopover {range} title={metrics[key][0]}/>{/if}
+              {#if showBodyType && latest.metrics?.bodyType}
+                <BodyTypePopover bodyType={latest.metrics.bodyType} bmi={latest.metrics.bmi} bodyFat={latest.metrics.bodyFat} />
+              {:else if range}
+                <MetricGaugePopover {range} title={metrics[key][0]}/>
+              {/if}
             </div>
           {/each}
         </div>

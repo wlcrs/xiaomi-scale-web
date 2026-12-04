@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createLocalData, validatePerson, createRecord, assignRecord, editRecord, createBackup, parseBackup, reconcileDeviceId, exportWeighInsCsv, importWeighInsCsv, keys } from "../src/lib/core/local-data.ts";
+import { createLocalData, validatePerson, createRecord, assignRecord, editRecord, createBackup, parseBackup, reconcileDeviceId, exportWeighInsCsv, keys } from "../src/lib/core/local-data.ts";
 import { liveResultStages, metricDelta, metricRange, formatMetric, recordMetric } from "../src/lib/metrics.ts";
 import type { Profile } from "../src/lib/types.ts";
 
@@ -160,10 +160,5 @@ test("backup export/import marks setup imported, reconciles deviceId, and round-
 
   const csv = exportWeighInsCsv(reconciled, restored.data.profiles);
   assert.match(csv, /^date,person,slot,weight_kg,/);
-  const imported = importWeighInsCsv(csv, "new-dev", restored.data.profiles, []);
-  assert.equal(imported.added, 1);
-  assert.equal(imported.history[0].personId, person.id);
-  assert.equal(imported.history[0].weight, 74.5);
-  const dedup = importWeighInsCsv(csv, "new-dev", restored.data.profiles, imported.history);
-  assert.equal(dedup.added, 0);
+  assert.match(csv, /,Alex,2,74\.5,/);
 });

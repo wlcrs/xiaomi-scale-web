@@ -15,11 +15,8 @@
   export let onForget: () => boolean;
   export let onExportBackup: () => void = () => {};
   export let onImportBackup: (text: string) => void = () => {};
-  export let onExportCsv: () => void = () => {};
-  export let onImportCsv: (text: string) => void = () => {};
   export let onClose: () => void;
   let backupInput: HTMLInputElement;
-  let csvInput: HTMLInputElement;
   async function handleFile(event: Event, handler: (text: string) => void) {
     const input = event.currentTarget as HTMLInputElement;
     const file = input.files?.[0];
@@ -71,14 +68,9 @@
     <h3>Backup &amp; Data</h3>
     <p class="hint">Export or restore your profiles, scale configuration, credentials, and weigh-in history.</p>
     <div class="actions">
-      <button class="button icon-btn" type="button" onclick={onExportBackup}><Download size={15}/> Export backup (JSON)</button>
-      <button class="button icon-btn" type="button" onclick={() => backupInput.click()}><Upload size={15}/> Import backup (JSON)</button>
+      <button class="button icon-btn" type="button" onclick={onExportBackup}><Download size={15}/> Export backup</button>
+      <button class="button icon-btn" type="button" onclick={() => backupInput.click()}><Upload size={15}/> Import backup</button>
       <input bind:this={backupInput} type="file" accept=".json,application/json" hidden onchange={(e) => void handleFile(e, onImportBackup)}>
-    </div>
-    <div class="actions">
-      <button class="button icon-btn" type="button" onclick={onExportCsv}><Download size={15}/> Export weigh-ins (CSV)</button>
-      <button class="button icon-btn" type="button" onclick={() => csvInput.click()}><Upload size={15}/> Import weigh-ins (CSV)</button>
-      <input bind:this={csvInput} type="file" accept=".csv,text/csv" hidden onchange={(e) => void handleFile(e, onImportCsv)}>
     </div>
   </div>
 </section>

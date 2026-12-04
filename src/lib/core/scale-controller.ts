@@ -257,6 +257,16 @@ export function createScaleController({
       const devices = await available.getDevices();
       if (!active || generation !== attempt) return;
       device = devices.find(item => item.id === setup.deviceId) || null;
+      if (!device && setup.deviceName) {
+        const byName = devices.find(item => item.name && item.name === setup.deviceName) || null;
+        if (byName) {
+          device = byName;
+          if (onDevice(byName) === false) {
+            state("needs-token", "Enter your scale credentials in settings.");
+            return;
+          }
+        }
+      }
       if (!device) { state("needs-device", "Bluetooth permission is missing. Select the scale again."); return; }
       await connect();
     } catch (error) {

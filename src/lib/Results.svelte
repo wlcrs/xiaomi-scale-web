@@ -4,6 +4,7 @@
   import UserPlus from "@lucide/svelte/icons/user-plus";
   import X from "@lucide/svelte/icons/x";
   import Avatar from "./Avatar.svelte";
+  import BodyTypePopover from "./BodyTypePopover.svelte";
   import MetricGaugePopover from "./MetricGaugePopover.svelte";
   import { metrics, formatMetric, metricRange, recordMetric, type MetricKey } from "./metrics.ts";
   import type { MeasurementRecord, Profile } from "./types.ts";
@@ -58,10 +59,15 @@
       <div class="results-grid">
         {#each remaining as key, i}
           {@const range = metricRange(key, recordMetric(record, key), person?.sex ?? "male", record.metrics?.bodyScorePenalties)}
-          <div class="result-card" class:has-gauge={range !== null} style={`--i:${i}`}>
+          {@const showBodyType = key === "bodyType" && !!record.metrics?.bodyType}
+          <div class="result-card" class:has-gauge={range !== null || showBodyType} style={`--i:${i}`}>
             <strong>{formatMetric(recordMetric(record, key), key)}</strong>
             <span>{metrics[key][0]}</span>
-            {#if range}<MetricGaugePopover {range} title={metrics[key][0]}/>{/if}
+            {#if showBodyType && record.metrics?.bodyType}
+              <BodyTypePopover bodyType={record.metrics.bodyType} bmi={record.metrics.bmi} bodyFat={record.metrics.bodyFat} />
+            {:else if range}
+              <MetricGaugePopover {range} title={metrics[key][0]}/>
+            {/if}
           </div>
         {/each}
       </div>

@@ -1,7 +1,8 @@
 /* Mi Home v2 login and S400 CMTP/MIoT framing, based on xiaomi-s400-live (Apache-2.0) and xiaomi-s400-re. */
 import sjcl from "sjcl";
-import type { LiveMeasurement, FinalMeasurement, Profile, ScaleStatus, ScaleUnit, ScaleUserProfile, WorkMode } from "../types.ts";
+import type { LiveMeasurement, FinalMeasurement, Profile, ScaleDeviceInfo, ScaleDiagnostics, ScaleStatus, ScaleUnit, ScaleUserProfile, WorkMode } from "../types.ts";
 import BodyComposition from "./body-composition.ts";
+import type { TrafficDirection } from "./traffic-analyzer.ts";
 
 type Bytes = Uint8Array<ArrayBuffer>;
 interface SessionKeys { deviceKey: Bytes; appKey: Bytes; deviceIV: Bytes; appIV: Bytes }
@@ -9,7 +10,7 @@ interface SessionKeys { deviceKey: Bytes; appKey: Bytes; deviceIV: Bytes; appIV:
 export type MiotValue = number | bigint | boolean | string;
 export interface MiotArg { piid: number; type: number; value: MiotValue }
 export type MiotMessage =
-  | { tid: number; op: 0x04; siid: number; properties: { piid: number; code: number; value?: MiotValue }[] }
+  | { tid: number; op: 0x01 | 0x03; properties: { siid: number; piid: number; code: number; value?: MiotValue }[] }
   | { tid: number; op: 0x06; code: number }
   | { tid: number; op: 0x07; siid: number; eiid: number; values: Record<number, MiotValue> };
 
@@ -155,13 +156,23 @@ const S400 = (() => {
   }
 
   function encodeGetProperties(tid: number, pairs: [number, number][]): Bytes {
-    const body = new Uint8Array(pairs.length * 2);
-    pairs.forEach(([siid, piid], i) => { body[i * 2] = siid; body[i * 2 + 1] = piid; });
+    const body = new Uint8Array(1 + pairs.length * 3);
+    body[0] = pairs.length;
+    pairs.forEach(([siid, piid], i) => {
+      const off = 1 + i * 3;
+      body[off] = siid;
+      body[off + 1] = piid & 0xff;
+      body[off + 2] = (piid >> 8) & 0xff;
+    });
     return encodeMiotFrame(tid, 0x02, body);
   }
 
   function encodeSetProperties(tid: number, siid: number, props: MiotArg[]): Bytes {
-    return encodeMiotFrame(tid, 0x03, join(new Uint8Array([siid, props.length]), encodeArgs(props)));
+    const parts: Uint8Array[] = [new Uint8Array([props.length])];
+    for (const prop of props) {
+      parts.push(new Uint8Array([siid]), encodeArgs([prop]));
+    }
+    return encodeMiotFrame(tid, 0x00, join(...parts));
   }
 
   function encodeAction(tid: number, siid: number, aiid: number, args: MiotArg[]): Bytes {
@@ -190,29 +201,30 @@ const S400 = (() => {
       if (data.length < 7) return null;
       return { tid, op: 0x06, code: view.getInt16(5, true) };
     }
-    if (op === 0x04) {
-      if (data.length < 7) return null;
-      const siid = data[5], count = data[6];
-      let pos = 7;
-      const properties: { piid: number; code: number; value?: MiotValue }[] = [];
-      for (let i = 0; i < count && pos + 4 <= data.length; i++) {
-        const piid = view.getUint16(pos, true);
-        const code = view.getInt16(pos + 2, true);
-        pos += 4;
-        if (code === 0 && pos + 2 <= data.length) {
+    if (op === 0x01 || op === 0x03) {
+      if (data.length < 6) return null;
+      const count = data[5];
+      let pos = 6;
+      const properties: { siid: number; piid: number; code: number; value?: MiotValue }[] = [];
+      for (let i = 0; i < count && pos + 5 <= data.length; i++) {
+        const siid = data[pos];
+        const piid = view.getUint16(pos + 1, true);
+        const code = view.getInt16(pos + 3, true);
+        pos += 5;
+        if (op === 0x03 && code === 0 && pos + 2 <= data.length) {
           const typeLen = view.getUint16(pos, true);
           const len = typeLen & 0x0fff;
           const type = typeLen >> 12;
           if (pos + 2 + len <= data.length) {
             const value = decodeTypedValue(type, data.subarray(pos + 2, pos + 2 + len));
-            properties.push({ piid, code, value });
+            properties.push({ siid, piid, code, value });
             pos += 2 + len;
             continue;
           }
         }
-        properties.push({ piid, code });
+        properties.push({ siid, piid, code });
       }
-      return { tid, op: 0x04, siid, properties };
+      return { tid, op, properties };
     }
     if (op === 0x07) {
       if (data.length < 9) return null;
@@ -313,6 +325,7 @@ const S400 = (() => {
     log: (message: string) => void;
     onMeasurement: (measurement: LiveMeasurement | FinalMeasurement) => void;
     onError: (error: Error) => void;
+    onTraffic?: (direction: TrafficDirection, channel: string, data: Bytes) => void;
     queues: Record<number, Queue>;
     chars: Record<number, BluetoothRemoteGATTCharacteristic>;
     closed: boolean;
@@ -326,13 +339,15 @@ const S400 = (() => {
     private pending = new Map<number, { resolve: (msg: MiotMessage) => void; reject: (err: Error) => void }>();
     private offlineWaiter: {
       count: number | null;
-      recordsText: string | null;
+      records: FinalMeasurement[];
+      onChunk: () => void;
       done: () => void;
     } | null = null;
 
     constructor(device: BluetoothDevice, log: (message: string) => void,
-      onMeasurement: (measurement: LiveMeasurement | FinalMeasurement) => void, onError: (error: Error) => void) {
-      this.device = device; this.log = log; this.onMeasurement = onMeasurement; this.onError = onError;
+      onMeasurement: (measurement: LiveMeasurement | FinalMeasurement) => void, onError: (error: Error) => void,
+      onTraffic?: (direction: TrafficDirection, channel: string, data: Bytes) => void) {
+      this.device = device; this.log = log; this.onMeasurement = onMeasurement; this.onError = onError; this.onTraffic = onTraffic;
       this.queues = {}; this.chars = {}; this.closed = false;
       this.onDisconnect = () => this.close(new Error("Bluetooth disconnected. Wake the scale and reconnect."));
       device.addEventListener("gattserverdisconnected", this.onDisconnect);
@@ -351,6 +366,7 @@ const S400 = (() => {
       if (this.closed) throw new Error("Connection closed.");
       const characteristic = this.chars[id];
       if (!characteristic) throw new Error(`Characteristic 0x${id.toString(16)} is not available.`);
+      this.onTraffic?.("tx", `0x${id.toString(16).padStart(4, "0")}`, value);
       const canNoResp = characteristic.properties ? characteristic.properties.writeWithoutResponse : typeof characteristic.writeValueWithoutResponse === "function";
       if (canNoResp && typeof characteristic.writeValueWithoutResponse === "function") {
         await characteristic.writeValueWithoutResponse(value);
@@ -369,7 +385,9 @@ const S400 = (() => {
         const view = characteristic.value;
         if (!view) { queue.close(new Error("Received a notification without a value.")); return; }
         this.lastRxAt = Date.now();
-        queue.push(new Uint8Array(view.buffer, view.byteOffset, view.byteLength).slice());
+        const copy = new Uint8Array(view.buffer, view.byteOffset, view.byteLength).slice();
+        this.onTraffic?.("rx", `0x${id.toString(16).padStart(4, "0")}`, copy);
+        queue.push(copy);
       });
       await characteristic.startNotifications();
       return true;
@@ -486,9 +504,10 @@ const S400 = (() => {
       }
     }
     private handleDecrypted(plaintext: Bytes) {
+      this.onTraffic?.("rx", "MIoT", plaintext);
       const miot = parseMiotMessage(plaintext);
       if (miot) {
-        if (miot.op === 0x04 || miot.op === 0x06) {
+        if (miot.op === 0x01 || miot.op === 0x03 || miot.op === 0x06) {
           const waiter = this.pending.get(miot.tid);
           if (waiter) {
             this.pending.delete(miot.tid);
@@ -515,12 +534,13 @@ const S400 = (() => {
           if (miot.siid === 9 && miot.eiid === 2 && this.offlineWaiter) {
             const count = Number(miot.values[3] ?? 0);
             this.offlineWaiter.count = count;
-            if (count === 0) this.offlineWaiter.done();
+            if (count === 0 || this.offlineWaiter.records.length >= count) this.offlineWaiter.done();
             return;
           }
           if (miot.siid === 9 && miot.eiid === 1 && this.offlineWaiter) {
-            this.offlineWaiter.recordsText = typeof miot.values[1] === "string" ? miot.values[1] : "";
-            this.offlineWaiter.done();
+            const text = typeof miot.values[1] === "string" ? miot.values[1] : "";
+            if (text) this.offlineWaiter.records.push(...parseOfflineRecords(text));
+            this.offlineWaiter.onChunk();
             return;
           }
           if (miot.siid === 12 && miot.eiid === 1001) return;
@@ -529,7 +549,11 @@ const S400 = (() => {
       const measurement = parsePayload(plaintext);
       if (measurement?.type === "live" && measurement.weight === 0) return;
       if (measurement) this.onMeasurement(measurement);
-      else this.log("Received an unrecognized decrypted message; no measurement displayed.");
+      else if (miot && miot.op === 0x07) {
+        this.log(`Unhandled MIoT event siid ${miot.siid} eiid ${miot.eiid}: ${JSON.stringify(miot.values, (_k, v) => typeof v === "bigint" ? v.toString() : v)}`);
+      } else {
+        this.log(`Unrecognized decrypted message (${plaintext.length}B): ${hex(plaintext.slice(0, 32))}`);
+      }
     }
     private runCommand<T>(fn: () => Promise<T>): Promise<T> {
       const next = this.commandQueue.then(fn, fn);
@@ -541,6 +565,7 @@ const S400 = (() => {
         throw new Error("Scale command channel is not connected.");
       }
       const encrypted = encrypt(this.keys, this.appCounter++, plaintext);
+      this.onTraffic?.("tx", "MIoT", plaintext);
       const frameCount = Math.ceil(encrypted.length / 18);
       const header = new Uint8Array([0x00, 0x00, 0x00, 0x00, frameCount & 0xff, (frameCount >> 8) & 0xff]);
       const replyPromise = new Promise<MiotMessage>((resolve, reject) => {
@@ -565,7 +590,7 @@ const S400 = (() => {
         const tid = this.nextTid++;
         const frame = encodeSetProperties(tid, 2, [{ piid: 3, type: MIOT_TYPE.UINT32, value: epochSeconds }]);
         const reply = await this.sendMiotRequest(tid, frame, "time sync");
-        if (reply.op === 0x04 && reply.properties[0]?.code !== 0) {
+        if (reply.op === 0x01 && reply.properties[0]?.code !== 0) {
           throw new Error(`Scale rejected time sync (code ${reply.properties[0]?.code}).`);
         }
         return epochSeconds;
@@ -577,18 +602,15 @@ const S400 = (() => {
         const getOne = async (siid: number, piid: number) => {
           const tid = this.nextTid++;
           const reply = await this.sendMiotRequest(tid, encodeGetProperties(tid, [[siid, piid]]), `get ${siid}/${piid}`);
-          if (reply.op === 0x04 && reply.properties[0]?.code === 0) return reply.properties[0].value;
+          if (reply.op === 0x03 && reply.properties[0]?.code === 0) return reply.properties[0].value;
           return undefined;
         };
-        const unitVal = await getOne(2, 1);
-        const hrVal = await getOne(2, 2);
-        const timeVal = await getOne(2, 3);
         const batteryVal = await getOne(12, 1);
         const modeVal = await getOne(10, 1);
         return {
-          unit: unitVal === 1 ? "kg" : unitVal === 2 ? "lb" : null,
-          heartRateDetection: hrVal === undefined ? null : Boolean(hrVal),
-          scaleTime: typeof timeVal === "number" ? timeVal : null,
+          unit: null,
+          heartRateDetection: null,
+          scaleTime: null,
           battery: typeof batteryVal === "number" ? batteryVal : null,
           workMode: typeof modeVal === "number" ? WORK_MODE_REV[modeVal] ?? null : null
         };
@@ -600,7 +622,7 @@ const S400 = (() => {
         const tid = this.nextTid++;
         const frame = encodeSetProperties(tid, 2, [{ piid: 1, type: MIOT_TYPE.UINT8, value: unit === "lb" ? 2 : 1 }]);
         const reply = await this.sendMiotRequest(tid, frame, "unit setting");
-        if (reply.op === 0x04 && reply.properties[0]?.code !== 0) {
+        if (reply.op === 0x01 && reply.properties[0]?.code !== 0) {
           throw new Error(`Scale rejected unit change (code ${reply.properties[0]?.code}).`);
         }
       });
@@ -611,7 +633,7 @@ const S400 = (() => {
         const tid = this.nextTid++;
         const frame = encodeSetProperties(tid, 2, [{ piid: 2, type: MIOT_TYPE.BOOL, value: enabled }]);
         const reply = await this.sendMiotRequest(tid, frame, "heart-rate setting");
-        if (reply.op === 0x04 && reply.properties[0]?.code !== 0) {
+        if (reply.op === 0x01 && reply.properties[0]?.code !== 0) {
           throw new Error(`Scale rejected heart-rate setting (code ${reply.properties[0]?.code}).`);
         }
       });
@@ -622,7 +644,7 @@ const S400 = (() => {
         const tid = this.nextTid++;
         const frame = encodeSetProperties(tid, 10, [{ piid: 1, type: MIOT_TYPE.UINT8, value: WORK_MODE_MAP[mode] }]);
         const reply = await this.sendMiotRequest(tid, frame, "work mode");
-        if (reply.op === 0x04 && reply.properties[0]?.code !== 0) {
+        if (reply.op === 0x01 && reply.properties[0]?.code !== 0) {
           throw new Error(`Scale rejected work mode (code ${reply.properties[0]?.code}).`);
         }
       });
@@ -633,7 +655,7 @@ const S400 = (() => {
         const getOne = async (piid: number) => {
           const tid = this.nextTid++;
           const reply = await this.sendMiotRequest(tid, encodeGetProperties(tid, [[6, piid]]), `get 6/${piid}`);
-          if (reply.op === 0x04 && reply.properties[0]?.code === 0) return reply.properties[0].value;
+          if (reply.op === 0x03 && reply.properties[0]?.code === 0) return reply.properties[0].value;
           return undefined;
         };
         const slot = await getOne(8);
@@ -641,6 +663,11 @@ const S400 = (() => {
         const sex = await getOne(3);
         const height = await getOne(5);
         const weight = await getOne(6);
+        const userType = await getOne(4);
+        const bfp = await getOne(9);
+        const bindTime = await getOne(7);
+        const opTime = await getOne(10);
+        const miid = await getOne(1);
         if (typeof slot !== "number" || typeof age !== "number" || typeof height !== "number" || (sex !== 1 && sex !== 2)) {
           return null;
         }
@@ -650,9 +677,42 @@ const S400 = (() => {
           age,
           sex: sex === 1 ? "male" : "female",
           height,
-          weight: typeof weight === "number" && weight > 0 ? weight / 10 : null
+          weight: typeof weight === "number" && weight > 0 ? weight / 10 : null,
+          userType: typeof userType === "number" ? userType : null,
+          bfp: typeof bfp === "number" && bfp > 0 ? bfp / 10 : null,
+          bindTime: typeof bindTime === "number" && bindTime > 0 ? bindTime : null,
+          opTime: typeof opTime === "number" && opTime > 0 ? opTime : null,
+          miid: miid !== undefined ? String(miid) : null
         };
       });
+    }
+
+    async getDiagnostics(): Promise<ScaleDiagnostics> {
+      const deviceInfo = await this.runCommand(async (): Promise<ScaleDeviceInfo> => {
+        const getStr = async (piid: number) => {
+          const tid = this.nextTid++;
+          const reply = await this.sendMiotRequest(tid, encodeGetProperties(tid, [[1, piid]]), `get 1/${piid}`);
+          if (reply.op === 0x03 && reply.properties[0]?.code === 0 && typeof reply.properties[0].value === "string") {
+            return reply.properties[0].value;
+          }
+          return null;
+        };
+        return {
+          manufacturer: await getStr(1),
+          model: await getStr(2),
+          serialNo: await getStr(3),
+          firmwareRevision: await getStr(4),
+          hardwareRevision: await getStr(5)
+        };
+      });
+      const status = await this.getScaleStatus();
+      const user = await this.readScaleUser();
+      return {
+        fetchedAt: new Date().toISOString(),
+        deviceInfo,
+        status,
+        user
+      };
     }
 
     async syncProfile(profile: Profile, latestWeightKg?: number | null, latestBfp?: number | null) {
@@ -689,24 +749,41 @@ const S400 = (() => {
       return this.runCommand(async () => {
         const tid = this.nextTid++;
         let resolveOffline!: () => void;
+        let idleTimer: ReturnType<typeof setTimeout> | undefined;
         const offlinePromise = new Promise<void>((resolve, reject) => {
           const timer = setTimeout(() => {
+            clearTimeout(idleTimer);
+            const collected = this.offlineWaiter?.records ?? [];
             this.offlineWaiter = null;
-            reject(new Error("Timed out waiting for offline weigh-in records."));
-          }, 10000);
-          resolveOffline = () => { clearTimeout(timer); resolve(); };
+            if (collected.length) resolve();
+            else reject(new Error("Timed out waiting for offline weigh-in records."));
+          }, 15000);
+          resolveOffline = () => { clearTimeout(timer); clearTimeout(idleTimer); resolve(); };
         });
-        this.offlineWaiter = { count: null, recordsText: null, done: resolveOffline };
+        const waiter = {
+          count: null as number | null,
+          records: [] as FinalMeasurement[],
+          onChunk: () => {
+            clearTimeout(idleTimer);
+            if (waiter.count !== null && waiter.records.length >= waiter.count) {
+              resolveOffline();
+            } else {
+              idleTimer = setTimeout(resolveOffline, 1200);
+            }
+          },
+          done: resolveOffline
+        };
+        this.offlineWaiter = waiter;
         const frame = encodeAction(tid, 9, 1, [{ piid: 4, type: MIOT_TYPE.UINT8, value: 0 }]);
         const reply = await this.sendMiotRequest(tid, frame, "offline history");
         if (reply.op === 0x06 && reply.code !== 0) {
+          clearTimeout(idleTimer);
           this.offlineWaiter = null;
           throw new Error(`Scale rejected offline history request (code ${reply.code}).`);
         }
         await offlinePromise;
-        const text = this.offlineWaiter?.recordsText || "";
+        const records = waiter.records;
         this.offlineWaiter = null;
-        const records = text ? parseOfflineRecords(text) : [];
         if (clearAfter && records.length > 0) {
           const clearTid = this.nextTid++;
           const clearFrame = encodeAction(clearTid, 9, 2, [{ piid: 1, type: MIOT_TYPE.STRING, value: "" }]);

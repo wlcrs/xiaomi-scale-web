@@ -3,7 +3,8 @@ import S400Broadcast from "./broadcast.ts";
 import BodyComposition from "./body-composition.ts";
 import { createMiSession, parseMiFrame, scaleModel } from "./mi-scale.ts";
 import { GattScaleClient } from "./gatt-scale.ts";
-import { errorMessage, type BroadcastPart, type Connection, type Credentials, type FinalMeasurement, type LiveMeasurement, type MeasurementRecord, type Profile, type ProfileMismatch, type ScaleStatus, type ScaleUnit, type Setup, type WorkMode } from "../types.ts";
+import { errorMessage, type BroadcastPart, type Connection, type Credentials, type FinalMeasurement, type LiveMeasurement, type MeasurementRecord, type Profile, type ProfileMismatch, type ScaleDiagnostics, type ScaleStatus, type ScaleUnit, type Setup, type WorkMode } from "../types.ts";
+import type { TrafficDirection } from "./traffic-analyzer.ts";
 
 type S400Client = InstanceType<typeof S400.Client>;
 type ScaleClient = {
@@ -12,6 +13,7 @@ type ScaleClient = {
   hasCommandChannel?: boolean;
   syncTime?: S400Client["syncTime"];
   getScaleStatus?: S400Client["getScaleStatus"];
+  getDiagnostics?: S400Client["getDiagnostics"];
   setUnit?: S400Client["setUnit"];
   setHeartRateDetection?: S400Client["setHeartRateDetection"];
   setWorkMode?: S400Client["setWorkMode"];
@@ -21,7 +23,8 @@ type ScaleClient = {
 };
 type ScaleClientConstructor = new (
   device: BluetoothDevice, log: (message: string) => void,
-  onMeasurement: (measurement: LiveMeasurement | FinalMeasurement) => void, onError: (error: Error) => void
+  onMeasurement: (measurement: LiveMeasurement | FinalMeasurement) => void, onError: (error: Error) => void,
+  onTraffic?: (direction: TrafficDirection, channel: string, data: Uint8Array) => void
 ) => ScaleClient;
 interface ControllerOptions {
   getSetup: () => Setup | null;
@@ -37,6 +40,7 @@ interface ControllerOptions {
   onHistoryRecords?: (records: FinalMeasurement[]) => void;
   onProfileMismatch?: (mismatch: ProfileMismatch) => void;
   onDiagnostic: (message: string, error?: boolean) => void;
+  onTraffic?: (direction: TrafficDirection, channel: string, data: Uint8Array) => void;
   bluetooth?: Pick<Bluetooth, "getDevices" | "requestDevice">;
   secure?: boolean;
   Client?: ScaleClientConstructor;
@@ -54,7 +58,7 @@ const bodyService = "0000181b-0000-1000-8000-00805f9b34fb";
 const weightService = "0000181d-0000-1000-8000-00805f9b34fb";
 
 export function createScaleController({
-  getSetup, getCredentials, getProfiles, getHistory, onDevice, onState, onMeasurement, onBroadcast, onS800Weight, onScaleStatus, onHistoryRecords, onProfileMismatch, onDiagnostic,
+  getSetup, getCredentials, getProfiles, getHistory, onDevice, onState, onMeasurement, onBroadcast, onS800Weight, onScaleStatus, onHistoryRecords, onProfileMismatch, onDiagnostic, onTraffic,
   bluetooth = globalThis.navigator?.bluetooth, secure = globalThis.isSecureContext,
   Client = S400.Client, setTimer = setTimeout, clearTimer = clearTimeout
 }: ControllerOptions) {
@@ -106,6 +110,7 @@ export function createScaleController({
         }
         const credentials = getCredentials();
         const data = new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+        onTraffic?.("adv", "ADV 0xFE95", data);
         const embedded = S400Broadcast.embeddedMac(data);
         if (embedded) detectedMac = embedded;
         const mac = credentials.mac ? S400Broadcast.parseMac(credentials.mac) : detectedMac;
@@ -214,7 +219,7 @@ export function createScaleController({
         if (active && generation === attempt) fail(error);
       };
       current = selectedModel === "s400"
-        ? new Client(device, message => onDiagnostic(message), receive, closed)
+        ? new Client(device, message => onDiagnostic(message), receive, closed, (dir, ch, data) => onTraffic?.(dir, ch, data))
         : new GattScaleClient(device, onDiagnostic, receive, closed, selectedModel);
       client = current;
       await current.connect(token);
@@ -330,21 +335,25 @@ export function createScaleController({
       const profiles = (getProfiles?.() ?? []).filter(p => p.scaleProfileId !== null);
       let conflictingSlot: number | null = null;
       if (current.readScaleUser) {
-        const scaleUser = await current.readScaleUser();
-        if (!stillValid()) return;
-        if (scaleUser) {
-          const siteMatch = profiles.find(p => p.scaleProfileId === scaleUser.slot);
-          if (siteMatch) {
-            const siteAge = BodyComposition.ageOn(siteMatch.birthday);
-            const differs = siteMatch.sex !== scaleUser.sex ||
-              Math.round(siteMatch.height) !== scaleUser.height ||
-              siteAge !== scaleUser.age;
-            if (differs) {
-              conflictingSlot = scaleUser.slot;
-              onDiagnostic(`Profile mismatch detected in slot ${scaleUser.slot}.`, true);
-              onProfileMismatch?.({ slot: scaleUser.slot, scale: scaleUser, site: siteMatch });
+        try {
+          const scaleUser = await current.readScaleUser();
+          if (!stillValid()) return;
+          if (scaleUser) {
+            const siteMatch = profiles.find(p => p.scaleProfileId === scaleUser.slot);
+            if (siteMatch) {
+              const siteAge = BodyComposition.ageOn(siteMatch.birthday);
+              const differs = siteMatch.sex !== scaleUser.sex ||
+                Math.round(siteMatch.height) !== scaleUser.height ||
+                siteAge !== scaleUser.age;
+              if (differs) {
+                conflictingSlot = scaleUser.slot;
+                onDiagnostic(`Profile mismatch detected in slot ${scaleUser.slot}.`, true);
+                onProfileMismatch?.({ slot: scaleUser.slot, scale: scaleUser, site: siteMatch });
+              }
             }
           }
+        } catch (error) {
+          if (stillValid()) onDiagnostic(`Scale user read skipped: ${errorMessage(error)}`, true);
         }
       }
       if (profiles.length && current.syncProfile) {
@@ -387,6 +396,12 @@ export function createScaleController({
     const status = await client.getScaleStatus();
     onScaleStatus?.(status);
     return status;
+  }
+  async function fetchDiagnostics(): Promise<ScaleDiagnostics | null> {
+    if (!client || !client.hasCommandChannel || !client.getDiagnostics) return null;
+    const info = await client.getDiagnostics();
+    onScaleStatus?.(info.status);
+    return info;
   }
   async function syncProfile(profile: Profile, history = getHistory?.() ?? []) {
     if (profile.scaleProfileId === null) return;
@@ -458,6 +473,6 @@ export function createScaleController({
   return {
     start, stop, choose, reconnect,
     syncTime, syncProfile, syncProfiles, fetchHistory,
-    setWorkMode, setUnit, setHeartRateDetection, refreshStatus
+    setWorkMode, setUnit, setHeartRateDetection, refreshStatus, fetchDiagnostics
   };
 }

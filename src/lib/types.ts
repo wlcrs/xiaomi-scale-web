@@ -71,6 +71,24 @@ export interface ScaleUserProfile {
   sex: Sex;
   height: number;
   weight: number | null;
+  userType?: number | null;
+  bfp?: number | null;
+  bindTime?: number | null;
+  opTime?: number | null;
+  miid?: string | null;
+}
+export interface ScaleDeviceInfo {
+  manufacturer: string | null;
+  model: string | null;
+  serialNo: string | null;
+  firmwareRevision: string | null;
+  hardwareRevision: string | null;
+}
+export interface ScaleDiagnostics {
+  fetchedAt: string;
+  deviceInfo: ScaleDeviceInfo;
+  status: ScaleStatus;
+  user: ScaleUserProfile | null;
 }
 export interface ProfileMismatch {
   slot: number;

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Baby from "@lucide/svelte/icons/baby";
   import Battery from "@lucide/svelte/icons/battery";
   import Bluetooth from "@lucide/svelte/icons/bluetooth";
   import Download from "@lucide/svelte/icons/download";
@@ -8,7 +9,9 @@
   import Minimize2 from "@lucide/svelte/icons/minimize-2";
   import Pencil from "@lucide/svelte/icons/pencil";
   import Scale from "@lucide/svelte/icons/scale";
+  import Timer from "@lucide/svelte/icons/timer";
   import Trash2 from "@lucide/svelte/icons/trash-2";
+  import User from "@lucide/svelte/icons/user";
   import UserPlus from "@lucide/svelte/icons/user-plus";
   import Avatar from "./Avatar.svelte";
   import BodyTypePopover from "./BodyTypePopover.svelte";
@@ -56,19 +59,44 @@
   const remaining = (Object.keys(metrics) as MetricKey[]).filter(key => !top.includes(key));
   $: visibleLatestKeys = showAllMetrics ? [...top, ...remaining] : top;
   const historyMetrics: MetricKey[] = ["bodyFat", "muscleMass", "water", "bmi"];
+  $: specialMode = isS400 && connection.status === "connected" && scaleStatus?.workMode && scaleStatus.workMode !== "normal" ? scaleStatus.workMode : null;
 </script>
 
 <div class="dashboard">
   <div class="people-row">
     <div class="people">
       {#each data.profiles as profile}
-        <button class:chosen={data.selectedId === profile.id} class="person-chip" aria-pressed={data.selectedId === profile.id} onclick={() => onSelect(profile.id)}><span class="mini-avatar"><Avatar sex={profile.sex}/></span>{profile.name}</button>
+        {@const chosen = !specialMode && data.selectedId === profile.id}
+        <button
+          class:chosen
+          class="person-chip"
+          aria-pressed={chosen}
+          title={chosen ? `Edit ${profile.name}` : `Select ${profile.name}`}
+          onclick={() => {
+            if (chosen) onEdit(profile);
+            else {
+              onSelect(profile.id);
+              if (specialMode) onSetWorkMode("normal");
+            }
+          }}
+        >
+          <span class="mini-avatar"><Avatar sex={profile.sex}/></span>
+          <span>{profile.name}</span>
+          {#if chosen}<Pencil size={13} class="chip-edit"/>{/if}
+        </button>
       {/each}
       <button class="button small icon-btn" onclick={onAdd} title="Add person" aria-label="Add person"><UserPlus size={15}/></button>
     </div>
-    {#if person}<button class="button small icon-btn" onclick={() => onEdit(person)} title="Edit profile" aria-label="Edit profile"><Pencil size={15}/></button>{/if}
+    {#if isS400}
+      <div class="scale-modes">
+        <button class:chosen={specialMode === "visitor"} class="person-chip" aria-pressed={specialMode === "visitor"} disabled={scaleBusy || connection.status !== "connected"} title={connection.status === "connected" ? "Guest body-composition weigh-in (not saved to a profile)" : "Connect to the scale to use Visitor mode"} onclick={() => onSetWorkMode(specialMode === "visitor" ? "normal" : "visitor")}><span class="mini-avatar mode-avatar"><User size={14}/></span>Visitor</button>
+        <button class:chosen={specialMode === "once"} class="person-chip" aria-pressed={specialMode === "once"} disabled={scaleBusy || connection.status !== "connected"} title={connection.status === "connected" ? "Single measurement without profile binding" : "Connect to the scale to use Once mode"} onclick={() => onSetWorkMode(specialMode === "once" ? "normal" : "once")}><span class="mini-avatar mode-avatar"><Scale size={14}/></span>Once</button>
+        <button class:chosen={specialMode === "baby"} class="person-chip" aria-pressed={specialMode === "baby"} disabled={scaleBusy || connection.status !== "connected"} title={connection.status === "connected" ? "Baby weigh-in (adult + baby difference)" : "Connect to the scale to use Baby mode"} onclick={() => onSetWorkMode(specialMode === "baby" ? "normal" : "baby")}><span class="mini-avatar mode-avatar"><Baby size={14}/></span>Baby</button>
+        <button class:chosen={specialMode === "balance"} class="person-chip" aria-pressed={specialMode === "balance"} disabled={scaleBusy || connection.status !== "connected"} title={connection.status === "connected" ? "Timed one-foot balance test" : "Connect to the scale to use Balance test"} onclick={() => onSetWorkMode(specialMode === "balance" ? "normal" : "balance")}><span class="mini-avatar mode-avatar"><Timer size={14}/></span>Balance</button>
+      </div>
+    {/if}
   </div>
-  <div class="dashboard-top">
+  <div class="dashboard-top" class:single={!!specialMode}>
     <section class="panel scale-panel">
       <h2 class="eyebrow">Scale</h2>
       <div class:measuring={reading?.type === "live"} class="scale-display">
@@ -80,30 +108,22 @@
           <button class="primary icon-btn" onclick={onConnect}><Bluetooth size={16}/> Connect</button>
         </div>
       {/if}
-      {#if isS400 && connection.status === "connected" && scaleStatus}
+      {#if isS400 && connection.status === "connected" && scaleStatus && ((scaleStatus.battery !== null && scaleStatus.battery > 0) || scaleStatus.unit || scaleStatus.heartRateDetection !== null)}
         <div class="scale-controls">
           <div class="scale-meta">
-            {#if scaleStatus.battery !== null}<span class="meta-chip" title="Battery"><Battery size={14}/> {scaleStatus.battery}%</span>{/if}
+            {#if scaleStatus.battery !== null && scaleStatus.battery > 0}<span class="meta-chip" title="Scale battery"><Battery size={14}/> {scaleStatus.battery === 2 ? "Critical battery" : "Low battery"}</span>{/if}
             {#if scaleStatus.unit}
               <button class="link-button icon-btn" disabled={scaleBusy} title="Toggle unit" onclick={() => onSetUnit(scaleStatus?.unit === "kg" ? "lb" : "kg")}><Scale size={14}/> {scaleStatus.unit}</button>
             {/if}
             {#if scaleStatus.heartRateDetection !== null}
               <button class="link-button icon-btn" disabled={scaleBusy} title="Toggle heart rate detection" onclick={() => onSetHeartRate(!scaleStatus?.heartRateDetection)}><HeartPulse size={14}/> {scaleStatus.heartRateDetection ? "On" : "Off"}</button>
             {/if}
-            {#if scaleStatus.workMode}
-              <select class="mode-select" aria-label="Scale work mode" disabled={scaleBusy} value={scaleStatus.workMode} onchange={(event) => onSetWorkMode(event.currentTarget.value as WorkMode)}>
-                <option value="normal">Normal mode</option>
-                <option value="visitor">Visitor mode</option>
-                <option value="baby">Baby mode</option>
-                <option value="balance">Balance test</option>
-                <option value="once">Once mode</option>
-              </select>
-            {/if}
           </div>
         </div>
       {/if}
     </section>
-    <section class="panel latest-panel">
+    {#if !specialMode}
+      <section class="panel latest-panel">
       <div class="section-heading"><h2 class="eyebrow">Latest measurement{#if latest} · {new Date(latest.receivedAt).toLocaleString()}{/if}</h2>{#if latest}<button class="link-button icon-btn" onclick={() => showAllMetrics = !showAllMetrics} title={showAllMetrics ? "Show fewer measurements" : "See all measurements"}>{#if showAllMetrics}<Minimize2 size={14}/> Show less{:else}<Maximize2 size={14}/> See all{/if}</button>{/if}</div>
       {#if latest}
         {@const weightDelta = metricDelta(latest, previous, "weight")}
@@ -154,10 +174,12 @@
           {/each}
         </div>
       {:else}<p class="empty">{person ? "No measurements yet." : "Add a person to see their measurements."}</p>{/if}
-    </section>
+      </section>
+    {/if}
   </div>
-  <TrendChart records={personRecords}/>
-  <section class="panel history-panel">
+  {#if !specialMode}
+    <TrendChart records={personRecords}/>
+    <section class="panel history-panel">
     <div class="section-heading"><h2 class="eyebrow">{showUnassigned ? "Unassigned" : "History"}</h2>
       <div class="history-actions">
         {#if unassignedCount || showUnassigned}<button class="link-button" onclick={() => { showUnassigned = !showUnassigned; actionId = null; editingId = null; limit = 15; }}>{showUnassigned ? "Back to history" : `Unassigned (${unassignedCount})`}</button>{/if}
@@ -197,5 +219,6 @@
       </table></div>
       {#if visible.length > limit}<button class="show-more" onclick={() => limit += 15}>Show more</button>{/if}
     {:else}<p class="empty">No measurements yet.</p>{/if}
-  </section>
+    </section>
+  {/if}
 </div>

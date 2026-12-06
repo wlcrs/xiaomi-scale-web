@@ -302,18 +302,18 @@ test("encodes MIoT commands, parses 33-field records, and runs S400 command chan
             this.commands.push(plain);
             const tid = plain[2] | (plain[3] << 8);
             const op = plain[4];
-            if (op === 0x03) {
-              const siid = plain[5];
-              const piid = plain[7];
-              const reply = new Uint8Array([0x0b, 0x20, tid & 0xff, tid >> 8, 0x04, siid, 1, piid, 0, 0, 0]);
+            if (op === 0x00) {
+              const siid = plain[6];
+              const piid = plain[7] | (plain[8] << 8);
+              const reply = new Uint8Array([0x0b, 0x20, tid & 0xff, tid >> 8, 0x01, 1, siid, piid & 0xff, piid >> 8, 0, 0]);
               this.sendEncrypted0x1b(reply);
             } else if (op === 0x02) {
-              const siid = plain[5], piid = plain[6];
+              const siid = plain[6], piid = plain[7] | (plain[8] << 8);
               const val = siid === 12 ? 87 : siid === 2 && piid === 1 ? 1 : siid === 2 && piid === 2 ? 1 : siid === 10 ? 0 : 1700000500;
               const type = siid === 2 && piid === 3 ? 0x5 : 0x1;
               const valBytes = type === 0x5 ? new Uint8Array([val & 0xff, (val >> 8) & 0xff, (val >> 16) & 0xff, (val >> 24) & 0xff]) : new Uint8Array([val]);
               const tl = (type << 12) | valBytes.length;
-              const reply = S.join(new Uint8Array([13 + valBytes.length, 0x20, tid & 0xff, tid >> 8, 0x04, siid, 1, piid, 0, 0, 0, tl & 0xff, tl >> 8]), valBytes);
+              const reply = S.join(new Uint8Array([13 + valBytes.length, 0x20, tid & 0xff, tid >> 8, 0x03, 1, siid, piid & 0xff, piid >> 8, 0, 0, tl & 0xff, tl >> 8]), valBytes);
               this.sendEncrypted0x1b(reply);
             } else if (op === 0x05) {
               const siid = plain[5], aiid = plain[6] | (plain[7] << 8);
@@ -348,11 +348,12 @@ test("encodes MIoT commands, parses 33-field records, and runs S400 command chan
   await client.syncTime(1700000999);
   const status = await client.getScaleStatus();
   assert.equal(status.battery, 87);
-  assert.equal(status.unit, "kg");
-  assert.equal(status.heartRateDetection, true);
+  assert.equal(status.unit, null);
+  assert.equal(status.heartRateDetection, null);
   assert.equal(status.workMode, "normal");
 
-  await client.syncProfile({ id: "p1", name: "Alex", sex: "male", birthday: "1990-01-01", height: 175, mode: "s400", scaleProfileId: 2 }, 78.5, 21.0);
+  const p1 = { id: "p1", name: "Alex", sex: "male" as const, birthday: "1990-01-01", height: 175, mode: "s400" as const, scaleProfileId: 2 };
+  await client.syncProfile(p1, 78.5, 21.0);
   await client.setWorkMode("visitor");
   const history = await client.fetchOfflineRecords(false);
   assert.equal(history.length, 1);
@@ -367,3 +368,34 @@ test("encodes MIoT commands, parses 33-field records, and runs S400 command chan
   client.close();
 });
 
+
+import { analyzeTraffic, groupTraffic } from "../src/lib/core/traffic-analyzer.ts";
+
+test("traffic analyzer decodes MIoT, GATT parcel, and MiBeacon byte slices", () => {
+  const miotSet = new Uint8Array([0x0f, 0x20, 0x01, 0x00, 0x00, 0x01, 0x02, 0x03, 0x00, 0x04, 0x50, 0x10, 0x20, 0x30, 0x40]);
+  const e1 = analyzeTraffic(1, "tx", "MIoT", miotSet, "12:00:00");
+  assert.match(e1.summary, /set_properties.*2\/3 \(current-time\)/);
+  assert.equal(e1.slices.find(s => s.label === "prop[0].piid")?.value, "3 (current-time)");
+
+  const start = analyzeTraffic(2, "tx", "0x001a", new Uint8Array([0x00, 0x00, 0x00, 0x00, 0x01, 0x00]), "12:00:00");
+  assert.match(start.summary, /Parcel start: 1 frame/);
+  const ready = analyzeTraffic(3, "rx", "0x001a", new Uint8Array([0x00, 0x00, 0x01, 0x01]), "12:00:01");
+  assert.equal(ready.summary, "Parcel READY");
+  const frag = analyzeTraffic(4, "tx", "0x001a", new Uint8Array([0x01, 0x00, 0xaa, 0xbb]), "12:00:01");
+  const ok = analyzeTraffic(5, "rx", "0x001a", new Uint8Array([0x00, 0x00, 0x01, 0x00]), "12:00:01");
+
+  const groups = groupTraffic([e1, start, ready, frag, ok]);
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].wire.length, 4);
+
+  const adv = analyzeTraffic(6, "adv", "ADV 0xFE95", new Uint8Array([0x58, 0x58, 0x7b, 0x3e, 0x07, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11, 0xaa, 0xbb, 0x01, 0x00, 0x00, 0xde, 0xad, 0xbe, 0xef]), "12:00:02");
+  assert.match(adv.summary, /Xiaomi S400 #7/);
+  assert.equal(adv.slices.find(s => s.label === "mac")?.value, "11:22:33:44:55:66");
+
+  const recBytes = new TextEncoder().encode("51,8293551029,1,1,793,55,0,1795926128,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,4948,4403");
+  const tl = (0xA << 12) | recBytes.length;
+  const offlineEvt = S.join(new Uint8Array([13 + recBytes.length, 0x20, 0, 0, 0x07, 9, 1, 0, 1, 1, 0, tl & 0xff, tl >> 8]), recBytes);
+  const eOffline = analyzeTraffic(7, "rx", "MIoT", offlineEvt, "12:00:03");
+  const parsedArg = eOffline.slices.find(s => s.label === "arg[0].value")?.value ?? "";
+  assert.match(parsedArg, /#51, slot 1, 79\.3 kg, HR 55 bpm, Z50 494\.8 Ω, Z250 440\.3 Ω/);
+});

@@ -3,10 +3,10 @@
   import Activity from "@lucide/svelte/icons/activity";
   import Menu from "@lucide/svelte/icons/menu";
   import SettingsIcon from "@lucide/svelte/icons/settings";
-  import Trash2 from "@lucide/svelte/icons/trash-2";
   import Unplug from "@lucide/svelte/icons/unplug";
   import X from "@lucide/svelte/icons/x";
   import Dashboard from "../lib/Dashboard.svelte";
+  import Diagnostics from "../lib/Diagnostics.svelte";
   import ProfileEditor from "../lib/ProfileEditor.svelte";
   import Settings from "../lib/Settings.svelte";
   import Results from "../lib/Results.svelte";
@@ -18,8 +18,9 @@
   import Broadcast from "../lib/core/broadcast.ts";
   import { createLocalData, validatePerson, createRecord, assignRecord, editRecord, createBackup, parseBackup, reconcileDeviceId, exportWeighInsCsv } from "../lib/core/local-data.ts";
   import { createScaleController } from "../lib/core/scale-controller.ts";
+  import { analyzeTraffic, type TrafficDirection, type TrafficEntry } from "../lib/core/traffic-analyzer.ts";
   import { scaleModel } from "../lib/core/mi-scale.ts";
-  import { errorMessage, type AppData, type BroadcastPart, type Connection, type Credentials, type FinalMeasurement, type LiveMeasurement, type Measurement, type MeasurementRecord, type Profile, type ProfileInput, type ProfileMismatch, type Reading, type ScaleStatus, type ScaleUnit, type Setup, type WorkMode } from "../lib/types.ts";
+  import { errorMessage, type AppData, type BroadcastPart, type Connection, type Credentials, type FinalMeasurement, type LiveMeasurement, type Measurement, type MeasurementRecord, type Profile, type ProfileInput, type ProfileMismatch, type Reading, type ScaleDiagnostics, type ScaleStatus, type ScaleUnit, type Setup, type WorkMode } from "../lib/types.ts";
   import "./app.css";
 
   let data: AppData = { profiles: [], selectedId: null, history: [] };
@@ -33,9 +34,12 @@
   let liveStage: LiveResultStage | null = null;
   let stageTimer: ReturnType<typeof setTimeout> | undefined;
   let diagnostics: { time: string; message: string; error: boolean }[] = [];
+  let traffic: TrafficEntry[] = [];
+  let trafficSeq = 1;
   let broadcastSessions = new Map<string, Partial<Measurement> & { profile: number; timestamp: number }>();
   let warnedBroadcastTime = false, menuOpen = false, statusMenuOpen = false;
   let scaleStatus: ScaleStatus | null = null;
+  let scaleDiagnostics: ScaleDiagnostics | null = null;
   let weighingAs = "auto";
   let scaleBusy = false;
   let profileMismatch: ProfileMismatch | null = null;
@@ -43,6 +47,9 @@
 
   function log(message: string, error = false) {
     diagnostics = [...diagnostics, { time: new Date().toLocaleTimeString(), message, error }].slice(-100);
+  }
+  function recordTraffic(direction: TrafficDirection, channel: string, bytes: Uint8Array) {
+    traffic = [...traffic, analyzeTraffic(trafficSeq++, direction, channel, bytes)].slice(-200);
   }
   function clearLiveStage() {
     clearTimeout(stageTimer);
@@ -318,6 +325,20 @@
     catch (error) { problem(error); }
     finally { scaleBusy = false; }
   }
+  async function refreshScaleDiagnostics() {
+    await runScaleAction(async () => {
+      scaleDiagnostics = await controller.fetchDiagnostics();
+    });
+  }
+  function openDiagnostics() {
+    panel = "diagnostics";
+    menuOpen = false;
+    result = null;
+    closeLive();
+    if (connection.status === "connected" && scaleModel(setup?.deviceName) === "s400") {
+      void refreshScaleDiagnostics();
+    }
+  }
   async function reconcileUseWebsite() {
     if (!profileMismatch) return;
     const target = profileMismatch.site;
@@ -434,7 +455,10 @@
         },
         onMeasurement: liveMeasurement, onBroadcast: broadcastMeasurement,
         onS800Weight: weight => { reading = { type: "broadcast", weight, status: "S800 broadcast · stabilization unknown · not saved" }; },
-        onScaleStatus: next => { scaleStatus = next; },
+        onScaleStatus: next => {
+          scaleStatus = next;
+          if (!next) scaleDiagnostics = null;
+        },
         onHistoryRecords: importHistoryRecords,
         onProfileMismatch: mismatch => { profileMismatch = mismatch; },
         onDiagnostic: (message, error) => {
@@ -443,7 +467,8 @@
             settingsWarning = message;
             panel = "settings";
           }
-        }
+        },
+        onTraffic: recordTraffic
       });
       initialized = true;
       void controller.start();
@@ -473,7 +498,7 @@
         {/if}
       {/if}
       <div class="menu"><button class="menu-button" aria-label="Menu" aria-expanded={menuOpen} onclick={() => { menuOpen = !menuOpen; statusMenuOpen = false; }}><Menu size={20}/></button>
-        {#if menuOpen}<nav aria-label="Menu"><button class="icon-menu-item" onclick={() => { panel = "settings"; menuOpen = false; result = null; closeLive(); }}><SettingsIcon size={15}/> Settings</button><button class="icon-menu-item" onclick={() => { panel = "diagnostics"; menuOpen = false; result = null; closeLive(); }}><Activity size={15}/> Diagnostics</button></nav>{/if}
+        {#if menuOpen}<nav aria-label="Menu"><button class="icon-menu-item" onclick={() => { panel = "settings"; menuOpen = false; result = null; closeLive(); }}><SettingsIcon size={15}/> Settings</button><button class="icon-menu-item" onclick={openDiagnostics}><Activity size={15}/> Diagnostics</button></nav>{/if}
       </div>
     </div>
   </header>
@@ -484,7 +509,7 @@
     {:else if panel === "profile"}
       {#key editing?.id}<ProfileEditor person={editing} profiles={data.profiles} onSave={savePerson} onCancel={() => panel = "dashboard"} onDelete={deletePerson}/>{/key}
     {:else if panel === "diagnostics"}
-      <section class="panel form-panel"><div class="section-heading"><h2>Diagnostics</h2><button class="icon-button" aria-label="Close" onclick={() => panel = "dashboard"}><X size={18}/></button></div><p>{connection.message}</p><ol class="diagnostics">{#each diagnostics as item}<li class:error={item.error}><time>{item.time}</time> {item.message}</li>{/each}</ol><button class="button icon-btn" onclick={() => diagnostics = []}><Trash2 size={14}/> Clear</button></section>
+      <Diagnostics {connection} {setup} {credentials} profiles={data.profiles} {scaleStatus} {scaleDiagnostics} busy={scaleBusy} logs={diagnostics} {traffic} onRefresh={refreshScaleDiagnostics} onClearLogs={() => diagnostics = []} onClearTraffic={() => traffic = []} onClose={() => panel = "dashboard"}/>
     {:else}
       <Dashboard {data} {connection} {reading} {scaleStatus} isS400={scaleModel(setup?.deviceName) === "s400"} {scaleBusy} onConnect={connect} onSelect={selectProfile} onSetUnit={(unit) => void runScaleAction(() => controller.setUnit(unit))} onSetHeartRate={(enabled) => void runScaleAction(() => controller.setHeartRateDetection(enabled))} onSetWorkMode={(mode) => void runScaleAction(() => controller.setWorkMode(mode))} onAdd={() => openProfile()} onEdit={openProfile} onAssign={assign} onEditRecord={editMeasurement} onDeleteRecord={deleteRecord} onOpenRecord={record => result = record} onExportCsv={exportCsv}/>
     {/if}

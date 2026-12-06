@@ -11,6 +11,7 @@
   import Settings from "../lib/Settings.svelte";
   import Results from "../lib/Results.svelte";
   import LiveExperience from "../lib/LiveExperience.svelte";
+  import ModeOverlay from "../lib/ModeOverlay.svelte";
   import ProfileReconcileModal from "../lib/ProfileReconcileModal.svelte";
   import BodyComposition from "../lib/core/body-composition.ts";
   import { liveResultStages, type LiveResultStage } from "../lib/metrics.ts";
@@ -31,6 +32,11 @@
   let connection: Connection = { status: "stopped", message: "Ready to connect." };
   let reading: Reading | null = null, readingTimer: ReturnType<typeof setTimeout> | undefined;
   let liveOpen = false, result: MeasurementRecord | null = null, notice = "";
+  let activeMode: Exclude<WorkMode, "normal"> | null = null;
+  let modeFinalWeight: number | null = null, modeFinalHeartRate: number | null = null;
+  let balanceState: { status: number; time: number; updatedAt: number } | null = null;
+  let babyState: { status: number; weight: number; adultWeight: number | null; combinedWeight: number | null; babyWeight: number | null } | null = null;
+  let modeKeepAliveTimer: ReturnType<typeof setInterval> | undefined;
   let liveStage: LiveResultStage | null = null;
   let stageTimer: ReturnType<typeof setTimeout> | undefined;
   let diagnostics: { time: string; message: string; error: boolean }[] = [];
@@ -380,7 +386,59 @@
       }
     } catch (error) { problem(error); }
   }
+  function stopModeKeepAlive() {
+    clearInterval(modeKeepAliveTimer);
+    modeKeepAliveTimer = undefined;
+  }
+  function startBalanceKeepAlive() {
+    stopModeKeepAlive();
+    modeKeepAliveTimer = setInterval(() => {
+      if (activeMode !== "balance" || balanceState !== null || connection.status !== "connected") {
+        stopModeKeepAlive();
+        return;
+      }
+      if (!scaleBusy) void controller.setWorkMode("balance").catch(() => {});
+    }, 7000);
+  }
+  function selectScaleMode(mode: WorkMode) {
+    stopModeKeepAlive();
+    modeFinalWeight = null;
+    modeFinalHeartRate = null;
+    balanceState = null;
+    babyState = null;
+    if (mode === "normal") {
+      activeMode = null;
+    } else {
+      activeMode = mode;
+      reading = null;
+      liveOpen = false;
+      if (mode === "balance") startBalanceKeepAlive();
+    }
+    void runScaleAction(() => controller.setWorkMode(mode));
+  }
+  function closeModeOverlay() {
+    stopModeKeepAlive();
+    activeMode = null;
+    modeFinalWeight = null;
+    modeFinalHeartRate = null;
+    balanceState = null;
+    babyState = null;
+    reading = null;
+    if (scaleModel(setup?.deviceName) === "s400" && connection.status === "connected") {
+      void runScaleAction(() => controller.setWorkMode("normal"));
+    }
+  }
   function liveMeasurement(measurement: LiveMeasurement | FinalMeasurement) {
+    if (activeMode) {
+      if (measurement.type === "live") {
+        reading = { ...measurement, status: measurement.stable ? "Stable" : "Measuring" };
+      } else if (measurement.type === "final") {
+        reading = { ...measurement, status: "Complete" };
+        modeFinalWeight = measurement.weight;
+        modeFinalHeartRate = measurement.heartRate ?? null;
+      }
+      return;
+    }
     if (measurement.type === "live") {
       const wasLive = reading?.type === "live";
       if (!wasLive) clearLiveStage();
@@ -442,6 +500,7 @@
         getProfiles: () => data.profiles, getHistory: () => data.history,
         onDevice: deviceChosen,
         onState: next => {
+          const prevStatus = connection.status;
           connection = next;
           if (!["connected", "listening", "connecting", "waiting"].includes(next.status)) statusMenuOpen = false;
           if (next.status === "error" && /token|BLE key|HMAC|login/i.test(next.message)) {
@@ -451,6 +510,13 @@
           if (reading?.type === "live" && ["waiting", "error", "stopped"].includes(next.status)) {
             clearTimeout(readingTimer);
             reading = { ...reading, status: "Incomplete; final measurement not received." };
+          }
+          if (activeMode && prevStatus !== "connected" && next.status === "connected" && scaleModel(setup?.deviceName) === "s400") {
+            const modeToRestore = activeMode;
+            void runScaleAction(() => controller.setWorkMode(modeToRestore));
+            if (modeToRestore === "balance" && balanceState === null) startBalanceKeepAlive();
+          } else if (next.status !== "connected") {
+            stopModeKeepAlive();
           }
         },
         onMeasurement: liveMeasurement, onBroadcast: broadcastMeasurement,
@@ -468,7 +534,23 @@
             panel = "settings";
           }
         },
-        onTraffic: recordTraffic
+        onTraffic: recordTraffic,
+        onBalance: (status, time) => {
+          stopModeKeepAlive();
+          balanceState = { status, time, updatedAt: Date.now() };
+          log(`Balance test event: status ${status}, time ${time}s.`);
+        },
+        onBaby: (status, weight) => {
+          const prev = babyState;
+          babyState = {
+            status,
+            weight,
+            adultWeight: status === 1 ? weight : status === 0 ? null : prev?.adultWeight ?? null,
+            combinedWeight: status === 3 ? weight : status <= 1 ? null : prev?.combinedWeight ?? null,
+            babyWeight: status === 4 ? weight : null
+          };
+          log(`Baby mode event: status ${status}, weight ${weight.toFixed(1)} kg.`);
+        }
       });
       initialized = true;
       void controller.start();
@@ -511,8 +593,9 @@
     {:else if panel === "diagnostics"}
       <Diagnostics {connection} {setup} {credentials} profiles={data.profiles} {scaleStatus} {scaleDiagnostics} busy={scaleBusy} logs={diagnostics} {traffic} onRefresh={refreshScaleDiagnostics} onClearLogs={() => diagnostics = []} onClearTraffic={() => traffic = []} onClose={() => panel = "dashboard"}/>
     {:else}
-      <Dashboard {data} {connection} {reading} {scaleStatus} isS400={scaleModel(setup?.deviceName) === "s400"} {scaleBusy} onConnect={connect} onSelect={selectProfile} onSetUnit={(unit) => void runScaleAction(() => controller.setUnit(unit))} onSetHeartRate={(enabled) => void runScaleAction(() => controller.setHeartRateDetection(enabled))} onSetWorkMode={(mode) => void runScaleAction(() => controller.setWorkMode(mode))} onAdd={() => openProfile()} onEdit={openProfile} onAssign={assign} onEditRecord={editMeasurement} onDeleteRecord={deleteRecord} onOpenRecord={record => result = record} onExportCsv={exportCsv}/>
+      <Dashboard {data} {connection} {reading} {scaleStatus} isS400={scaleModel(setup?.deviceName) === "s400"} {scaleBusy} onConnect={connect} onSelect={selectProfile} onSetUnit={(unit) => void runScaleAction(() => controller.setUnit(unit))} onSetHeartRate={(enabled) => void runScaleAction(() => controller.setHeartRateDetection(enabled))} onSetWorkMode={selectScaleMode} onAdd={() => openProfile()} onEdit={openProfile} onAssign={assign} onEditRecord={editMeasurement} onDeleteRecord={deleteRecord} onOpenRecord={record => result = record} onExportCsv={exportCsv}/>
     {/if}
+    {#if panel === "dashboard" && activeMode}<ModeOverlay mode={activeMode} {connection} {reading} finalWeight={modeFinalWeight} finalHeartRate={modeFinalHeartRate} {balanceState} {babyState} {notice} onDismiss={() => notice = ""} onReconnect={connect} onRetryMode={() => { if (activeMode) selectScaleMode(activeMode); }} onClose={closeModeOverlay}/>{/if}
     {#if panel === "dashboard" && liveOpen && reading}<LiveExperience {reading} {notice} stage={liveStage} profiles={data.profiles} {weighingAs} onSelectWeigher={selectWeigher} onDismiss={() => notice = ""} onClose={closeLive}/>{/if}
     {#if panel === "dashboard" && result && !liveOpen}<Results record={result} profiles={data.profiles} {notice} onDismiss={() => notice = ""} onClose={() => result = null} onAssign={assign} onAdd={() => openProfile()}/>{/if}
     {#if profileMismatch}<ProfileReconcileModal mismatch={profileMismatch} profiles={data.profiles} busy={scaleBusy} onUseWebsite={reconcileUseWebsite} onUseScale={reconcileUseScale} onChangeSlot={reconcileChangeSlot} onDismiss={() => profileMismatch = null}/>{/if}

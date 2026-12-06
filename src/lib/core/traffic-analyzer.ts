@@ -57,6 +57,7 @@ const KNOWN_EVENTS: Record<string, string> = {
   "6/1": "user-list-entry", "6/3": "user-list-count",
   "8/1": "online-weight", "8/2": "online-composition",
   "9/1": "offline-records", "9/2": "offline-count",
+  "10/1": "baby-status", "10/2": "balance-status",
   "11/1": "final-measurement", "12/1001": "battery-alert"
 };
 
@@ -166,6 +167,10 @@ function decodeArg(op: number, key: string, piid: number, type: number, raw: Uin
   else if (op === 0x07 && key === "9/2" && piid === 3) piidName = "record_count";
   else if (op === 0x07 && key === "8/1" && piid === 1) piidName = "live_load";
   else if (op === 0x07 && (key === "9/1" || key === "8/2")) piidName = "records_csv";
+  else if (op === 0x07 && key === "10/1" && piid === 2) piidName = "baby_status";
+  else if (op === 0x07 && key === "10/1" && piid === 4) piidName = "real_weight";
+  else if (op === 0x07 && key === "10/2" && piid === 2) piidName = "balance_status";
+  else if (op === 0x07 && key === "10/2" && piid === 3) piidName = "balance_time";
 
   const piidLabel = `${piid}${piidName ? ` (${piidName})` : ""}`;
   if (type === 10) {
@@ -199,6 +204,16 @@ function decodeArg(op: number, key: string, piid: number, type: number, raw: Uin
     valStr = numVal === 0 ? "0 (fetch all records)" : numVal === 1 ? "1 (count only)" : valStr;
   } else if (op === 0x07 && key === "9/2" && piid === 3) {
     return { piidLabel, valStr: `${valStr} stored record(s)`, note: ` = ${valStr}` };
+  } else if (op === 0x07 && key === "10/1" && piid === 2) {
+    const labels: Record<number, string> = { 0: "measuring adult", 1: "adult locked", 2: "measuring adult + baby", 3: "together locked", 4: "baby weight" };
+    if (numVal in labels) valStr = `${numVal} (${labels[numVal]})`;
+  } else if (op === 0x07 && key === "10/1" && piid === 4) {
+    valStr = `${(numVal / 10).toFixed(1)} kg`;
+  } else if (op === 0x07 && key === "10/2" && piid === 2) {
+    const labels: Record<number, string> = { 0: "balancing", 1: "exited", 2: "timeout", 3: "over weight" };
+    if (numVal in labels) valStr = `${numVal} (${labels[numVal]})`;
+  } else if (op === 0x07 && key === "10/2" && piid === 3) {
+    valStr = `${valStr} s`;
   }
   return { piidLabel, valStr };
 }

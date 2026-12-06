@@ -326,6 +326,8 @@ const S400 = (() => {
     onMeasurement: (measurement: LiveMeasurement | FinalMeasurement) => void;
     onError: (error: Error) => void;
     onTraffic?: (direction: TrafficDirection, channel: string, data: Bytes) => void;
+    onBalance?: (status: number, balanceTime: number) => void;
+    onBaby?: (status: number, weightKg: number) => void;
     queues: Record<number, Queue>;
     chars: Record<number, BluetoothRemoteGATTCharacteristic>;
     closed: boolean;
@@ -346,8 +348,10 @@ const S400 = (() => {
 
     constructor(device: BluetoothDevice, log: (message: string) => void,
       onMeasurement: (measurement: LiveMeasurement | FinalMeasurement) => void, onError: (error: Error) => void,
-      onTraffic?: (direction: TrafficDirection, channel: string, data: Bytes) => void) {
-      this.device = device; this.log = log; this.onMeasurement = onMeasurement; this.onError = onError; this.onTraffic = onTraffic;
+      onTraffic?: (direction: TrafficDirection, channel: string, data: Bytes) => void,
+      onBalance?: (status: number, balanceTime: number) => void,
+      onBaby?: (status: number, weightKg: number) => void) {
+      this.device = device; this.log = log; this.onMeasurement = onMeasurement; this.onError = onError; this.onTraffic = onTraffic; this.onBalance = onBalance; this.onBaby = onBaby;
       this.queues = {}; this.chars = {}; this.closed = false;
       this.onDisconnect = () => this.close(new Error("Bluetooth disconnected. Wake the scale and reconnect."));
       device.addEventListener("gattserverdisconnected", this.onDisconnect);
@@ -541,6 +545,14 @@ const S400 = (() => {
             const text = typeof miot.values[1] === "string" ? miot.values[1] : "";
             if (text) this.offlineWaiter.records.push(...parseOfflineRecords(text));
             this.offlineWaiter.onChunk();
+            return;
+          }
+          if (miot.siid === 10 && miot.eiid === 1) {
+            this.onBaby?.(Number(miot.values[2] ?? 0), Number(miot.values[4] ?? 0) / 10);
+            return;
+          }
+          if (miot.siid === 10 && miot.eiid === 2) {
+            this.onBalance?.(Number(miot.values[2] ?? 0), Number(miot.values[3] ?? 0));
             return;
           }
           if (miot.siid === 12 && miot.eiid === 1001) return;

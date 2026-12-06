@@ -24,7 +24,9 @@ type ScaleClient = {
 type ScaleClientConstructor = new (
   device: BluetoothDevice, log: (message: string) => void,
   onMeasurement: (measurement: LiveMeasurement | FinalMeasurement) => void, onError: (error: Error) => void,
-  onTraffic?: (direction: TrafficDirection, channel: string, data: Uint8Array) => void
+  onTraffic?: (direction: TrafficDirection, channel: string, data: Uint8Array) => void,
+  onBalance?: (status: number, balanceTime: number) => void,
+  onBaby?: (status: number, weightKg: number) => void
 ) => ScaleClient;
 interface ControllerOptions {
   getSetup: () => Setup | null;
@@ -41,6 +43,8 @@ interface ControllerOptions {
   onProfileMismatch?: (mismatch: ProfileMismatch) => void;
   onDiagnostic: (message: string, error?: boolean) => void;
   onTraffic?: (direction: TrafficDirection, channel: string, data: Uint8Array) => void;
+  onBalance?: (status: number, balanceTime: number) => void;
+  onBaby?: (status: number, weightKg: number) => void;
   bluetooth?: Pick<Bluetooth, "getDevices" | "requestDevice">;
   secure?: boolean;
   Client?: ScaleClientConstructor;
@@ -58,7 +62,7 @@ const bodyService = "0000181b-0000-1000-8000-00805f9b34fb";
 const weightService = "0000181d-0000-1000-8000-00805f9b34fb";
 
 export function createScaleController({
-  getSetup, getCredentials, getProfiles, getHistory, onDevice, onState, onMeasurement, onBroadcast, onS800Weight, onScaleStatus, onHistoryRecords, onProfileMismatch, onDiagnostic, onTraffic,
+  getSetup, getCredentials, getProfiles, getHistory, onDevice, onState, onMeasurement, onBroadcast, onS800Weight, onScaleStatus, onHistoryRecords, onProfileMismatch, onDiagnostic, onTraffic, onBalance, onBaby,
   bluetooth = globalThis.navigator?.bluetooth, secure = globalThis.isSecureContext,
   Client = S400.Client, setTimer = setTimeout, clearTimer = clearTimeout
 }: ControllerOptions) {
@@ -219,7 +223,7 @@ export function createScaleController({
         if (active && generation === attempt) fail(error);
       };
       current = selectedModel === "s400"
-        ? new Client(device, message => onDiagnostic(message), receive, closed, (dir, ch, data) => onTraffic?.(dir, ch, data))
+        ? new Client(device, message => onDiagnostic(message), receive, closed, (dir, ch, data) => onTraffic?.(dir, ch, data), (s, t) => onBalance?.(s, t), (s, w) => onBaby?.(s, w))
         : new GattScaleClient(device, onDiagnostic, receive, closed, selectedModel);
       client = current;
       await current.connect(token);

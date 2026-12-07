@@ -178,8 +178,8 @@ td select{border:1px solid #e4e8e3;border-radius:6px;background:#f5f6f4;padding:
 .live-center{text-align:center;color:#49725b}
 .live-center p{font-size:.95rem;margin-top:34px}
 .live-ring{position:relative;width:min(64vw,280px);height:min(64vw,280px);border:2px solid #9ccdb0;border-radius:50%;display:grid;place-items:center}
-.live-ring::before,.live-ring::after{content:"";position:absolute;inset:0;border:1px solid #8cc4a1;border-radius:50%;animation:ripple 3s ease-out infinite}
-.live-ring::after{animation-delay:1.5s}
+.scale-ripple-svg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:263.16%;height:263.16%;overflow:visible;pointer-events:none;z-index:0}
+.scale-ripple-svg #rings-layer,.scale-ripple-svg #stable-halo-layer{transition:opacity .4s ease}
 .ring-inner{position:relative;width:86%;height:86%;display:flex;justify-content:center;align-items:baseline;padding-top:30%;border:8px solid #ffffffa6;border-radius:50%}
 .ring-inner::before{content:"";position:absolute;inset:-8px;border:8px solid transparent;border-top-color:#429a70;border-radius:50%;animation:spin 2.4s linear infinite}
 .live-ring.stable .ring-inner::before{border-color:#69b88a;animation:glow 2s ease-in-out infinite}
@@ -219,10 +219,7 @@ td select{border:1px solid #e4e8e3;border-radius:6px;background:#f5f6f4;padding:
 .svg-rock{transform-origin:60px 56px;animation:mode-rock 3.2s ease-in-out infinite}
 .svg-tilt{transform-origin:60px 40px;animation:mode-tilt 3.4s ease-in-out infinite}
 .mode-ring{position:relative;width:min(62vw,260px);height:min(62vw,260px);border:2px solid var(--mode-ring);border-radius:50%;display:grid;place-items:center;margin:6px 0}
-.mode-ring::before,.mode-ring::after{content:"";position:absolute;inset:0;border:1px solid var(--mode-ring);border-radius:50%;animation:ripple 3s ease-out infinite}
-.mode-ring::after{animation-delay:1.5s}
-.mode-ring.done::before,.mode-ring.done::after{animation:none;opacity:.35}
-.mode-ring-inner{position:relative;width:82%;height:82%;border-radius:50%;background:#ffffffc4;display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:0 8px 28px #0000000a}
+.mode-ring-inner{position:relative;z-index:1;width:82%;height:82%;border-radius:50%;background:#ffffffc4;display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:0 8px 28px #0000000a}
 .mode-ring.live .mode-ring-inner{box-shadow:0 0 0 3px var(--mode-soft),0 8px 28px #0000000d}
 .mode-ring-inner strong{font-size:clamp(2.4rem,9vw,3.4rem);font-weight:700;line-height:1;letter-spacing:-.03em;color:var(--mode-fg)}
 .mode-ring-inner span{font-size:.9rem;margin-top:4px;color:var(--mode-accent);font-weight:600}

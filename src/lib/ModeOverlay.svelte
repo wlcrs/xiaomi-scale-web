@@ -3,6 +3,7 @@
   import Bluetooth from "@lucide/svelte/icons/bluetooth";
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
   import X from "@lucide/svelte/icons/x";
+  import ScaleRippleSvg from "./ScaleRippleSvg.svelte";
   import type { Connection, Reading, WorkMode } from "./types.ts";
 
   export let mode: Exclude<WorkMode, "normal">;
@@ -126,6 +127,8 @@
   $: displayUnit = mode === "balance" ? "sec" : "kg";
   $: isLive = !disconnected && ((mode === "balance" && balanceState?.status === 0) || (mode === "baby" && (babyState?.status === 0 || babyState?.status === 2)) || (reading?.type === "live" && !reading.stable));
   $: isDone = disconnected || hasResult;
+  $: rippleState = (isLive ? "measuring" : !disconnected && hasResult ? "stable" : "idle") as "idle" | "measuring" | "stable";
+  $: rippleWeight = mode === "balance" ? (balanceState ? Math.min(120, 40 + balanceState.time * 2) : null) : (reading?.weight ?? babyState?.weight ?? null);
 </script>
 
 <dialog
@@ -178,6 +181,7 @@
     </div>
 
     <div class="mode-ring" class:live={isLive} class:done={isDone}>
+      <ScaleRippleSvg state={rippleState} weightKg={rippleWeight} color="var(--mode-ring)"/>
       <div class="mode-ring-inner" aria-live="polite">
         <strong>{displayNumber}</strong>
         <span>{displayUnit}</span>

@@ -252,17 +252,18 @@ const S400 = (() => {
     const parts = text.replace(/\0+$/, "").trim().split(",");
     const number = (value: string | undefined) => /^-?\d+$/.test(value || "") ? Number(value) : null;
     if (parts.length >= 33) {
+      const isPro = parts.length >= 35;
       const profile = number(parts[2]);
       const weight = number(parts[4]);
       const hr = number(parts[5]);
       const timestamp = number(parts[7]);
-      const z50 = number(parts[31]);
-      const z250 = number(parts[32]);
+      const z50 = number(isPro ? parts[33] : parts[31]);
+      const z250 = number(isPro ? parts[34] : parts[32]);
       if (weight === null) return null;
       const result: FinalMeasurement = {
         type: "final",
         stable: true,
-        weight: weight / 10,
+        weight: isPro ? weight / 100 : weight / 10,
         profile,
         timestamp,
         heartRate: hr !== null && hr > 0 ? hr : null,

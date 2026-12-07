@@ -271,6 +271,19 @@ test("encodes MIoT commands, parses 33-field records, and runs S400 command chan
   assert.equal(parsed[0].historical, true);
   assert.equal(parsed[1].heartRate, null);
 
+  const sample35 = "0,125,2,1,6055,68,0,1700000300,210,580,550,28,100,180,320,245,700,15,85,-70,0,1650,0,34,82,739,36,165,620,432,141,1111,2222,4850,4210";
+  const sample35NoImp = "1,126,2,1,6055,0,0,1700000400,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1111,2222,0,0";
+  const parsedPro = S.parseOfflineRecords(`${sample35}_${sample35NoImp}`);
+  assert.equal(parsedPro.length, 2);
+  assert.equal(parsedPro[0].weight, 60.55);
+  assert.equal(parsedPro[0].heartRate, 68);
+  assert.equal(parsedPro[0].impedance, 485.0);
+  assert.equal(parsedPro[0].impedanceLow, 421.0);
+  assert.equal(parsedPro[0].historical, true);
+  assert.equal(parsedPro[1].weight, 60.55);
+  assert.equal(parsedPro[1].impedance, null);
+  assert.equal(parsedPro[1].impedanceLow, null);
+
   class FullFakeScale extends FakeScale {
     cmdFrames: Bytes[] = [];
     expectedCmdFrames = 0;
@@ -398,4 +411,11 @@ test("traffic analyzer decodes MIoT, GATT parcel, and MiBeacon byte slices", () 
   const eOffline = analyzeTraffic(7, "rx", "MIoT", offlineEvt, "12:00:03");
   const parsedArg = eOffline.slices.find(s => s.label === "arg[0].value")?.value ?? "";
   assert.match(parsedArg, /#51, slot 1, 79\.3 kg, HR 55 bpm, Z50 494\.8 Ω, Z250 440\.3 Ω/);
+
+  const proBytes = new TextEncoder().encode("52,8293551030,1,1,6055,62,0,1795926200,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1111,2222,4850,4210");
+  const proTl = (0xA << 12) | proBytes.length;
+  const proEvt = S.join(new Uint8Array([13 + proBytes.length, 0x20, 0, 0, 0x07, 9, 1, 0, 1, 1, 0, proTl & 0xff, proTl >> 8]), proBytes);
+  const ePro = analyzeTraffic(8, "rx", "MIoT", proEvt, "12:00:04");
+  const parsedProArg = ePro.slices.find(s => s.label === "arg[0].value")?.value ?? "";
+  assert.match(parsedProArg, /#52, slot 1, 60\.55 kg, HR 62 bpm, Z50 485\.0 Ω, Z250 421\.0 Ω/);
 });

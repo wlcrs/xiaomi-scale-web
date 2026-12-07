@@ -123,13 +123,14 @@ function parseCsvRecordSummary(chunk: string): string {
   const parts = chunk.replace(/\0+$/, "").trim().split(",");
   const num = (v: string | undefined) => /^-?\d+$/.test(v || "") ? Number(v) : null;
   if (parts.length >= 33) {
+    const isPro = parts.length >= 35;
     const idx = num(parts[0]), slot = num(parts[2]), w = num(parts[4]), hr = num(parts[5]), ts = num(parts[7]);
-    const z50 = num(parts[31]), z250 = num(parts[32]);
+    const z50 = num(isPro ? parts[33] : parts[31]), z250 = num(isPro ? parts[34] : parts[32]);
     if (w !== null) {
       const segs = [
         idx !== null ? `#${idx}` : null,
         slot !== null ? `slot ${slot}` : null,
-        `${(w / 10).toFixed(1)} kg`,
+        `${(isPro ? w / 100 : w / 10).toFixed(isPro ? 2 : 1)} kg`,
         hr && hr > 0 ? `HR ${hr} bpm` : null,
         z50 && z50 > 0 ? `Z50 ${(z50 / 10).toFixed(1)} Ω` : null,
         z250 && z250 > 0 ? `Z250 ${(z250 / 10).toFixed(1)} Ω` : null,

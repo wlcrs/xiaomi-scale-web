@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { resolve } from "$app/paths";
   import Activity from "@lucide/svelte/icons/activity";
+  import BookOpen from "@lucide/svelte/icons/book-open";
   import Menu from "@lucide/svelte/icons/menu";
   import SettingsIcon from "@lucide/svelte/icons/settings";
   import Unplug from "@lucide/svelte/icons/unplug";
@@ -579,8 +581,9 @@
           <span class="header-status"><span class="connection-dot"></span>offline</span>
         {/if}
       {/if}
+      <a class="header-link" href={resolve("/docs")}><BookOpen size={14}/> Docs</a>
       <div class="menu"><button class="menu-button" aria-label="Menu" aria-expanded={menuOpen} onclick={() => { menuOpen = !menuOpen; statusMenuOpen = false; }}><Menu size={20}/></button>
-        {#if menuOpen}<nav aria-label="Menu"><button class="icon-menu-item" onclick={() => { panel = "settings"; menuOpen = false; result = null; closeLive(); }}><SettingsIcon size={15}/> Settings</button><button class="icon-menu-item" onclick={openDiagnostics}><Activity size={15}/> Diagnostics</button></nav>{/if}
+        {#if menuOpen}<nav aria-label="Menu"><button class="icon-menu-item" onclick={() => { panel = "settings"; menuOpen = false; result = null; closeLive(); }}><SettingsIcon size={15}/> Settings</button><button class="icon-menu-item" onclick={openDiagnostics}><Activity size={15}/> Diagnostics</button><a class="icon-menu-item" href={resolve("/docs")} onclick={() => menuOpen = false}><BookOpen size={15}/> Documentation</a></nav>{/if}
       </div>
     </div>
   </header>

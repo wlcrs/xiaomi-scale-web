@@ -9,25 +9,25 @@ button:disabled{opacity:.5;cursor:default}
 .app-header,.header-right,.people-row,.people,.section-heading,.scale-actions,.actions,.segments{display:flex;align-items:center}
 .app-header,.section-heading,.people-row{justify-content:space-between}
 .app-header{margin-bottom:20px}
-.brand{border:0;background:none;padding:0;font-size:1.32rem;font-weight:800;letter-spacing:-.05em;color:#202625}
+.brand{border:0;background:none;padding:0;font-size:1.32rem;font-weight:800;letter-spacing:-.05em;color:#202625;text-decoration:none}
 .brand span{font-weight:500;color:#89938d}
 .header-right{gap:16px}
-.header-status,.header-status-button{font-size:.77rem;color:#7a8380}
-.header-status-button{border:0;background:transparent;padding:4px 6px;border-radius:6px}
-.header-status-button:hover{background:#e9ece7}
+.header-status,.header-status-button,.header-link{font-size:.77rem;color:#7a8380}
+.header-status-button,.header-link{border:0;background:transparent;padding:4px 6px;border-radius:6px;text-decoration:none;display:inline-flex;align-items:center;gap:5px}
+.header-status-button:hover,.header-link:hover{background:#e9ece7;color:#303a35}
 .connection-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#a4aaa7;margin-right:6px;vertical-align:middle}
 .connection-dot.online{background:#32906c}
 .menu{position:relative}
 .menu-button,.icon-button{border:0;background:transparent;color:#626d68;font-size:1.3rem;line-height:1;padding:6px}
 .menu nav{position:absolute;right:0;top:calc(100% + 6px);z-index:5;min-width:160px;padding:5px;border:1px solid #e3e7e2;border-radius:10px;background:white;box-shadow:0 10px 24px #172b211a}
-.menu nav button{display:block;width:100%;text-align:left;border:0;border-radius:6px;background:white;padding:10px;color:#303a35}
-.menu nav button:hover{background:#f3f6f3}
+.menu nav button,.menu nav a{display:block;width:100%;text-align:left;border:0;border-radius:6px;background:white;padding:10px;color:#303a35;text-decoration:none;font-size:.9rem}
+.menu nav button:hover,.menu nav a:hover{background:#f3f6f3}
 .dashboard{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
 .people-row{gap:12px;flex-wrap:wrap}
 .people,.scale-modes{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .scale-modes{margin-left:auto}
 .chip-edit{color:#4d7a64;margin-left:2px}
-.person-chip,.button,.segments button{border:1px solid #e2e7e1;background:#fff;border-radius:8px;color:#303936;padding:9px 13px}
+.person-chip,.button,.segments button{border:1px solid #e2e7e1;background:#fff;border-radius:8px;color:#303936;padding:9px 13px;text-decoration:none}
 .person-chip{display:flex;align-items:center;gap:6px;padding:3px 11px 3px 3px;border-radius:20px;font-size:.82rem}
 .person-chip.chosen,.segments button.active{border-color:#65a98b;background:#e8f4ec}
 .person-chip:disabled{opacity:.5;cursor:not-allowed}

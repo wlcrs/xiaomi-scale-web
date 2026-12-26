@@ -1,29 +1,29 @@
 <script lang="ts">
   import type { MeasurementRecord } from "./types.ts";
-  export let records: MeasurementRecord[] = [];
-  let range: number | "all" = 30;
+  let { records = [] }: { records?: MeasurementRecord[] } = $props();
+  let range = $state<number | "all">(30);
   const choices: [number | "all", string][] = [[30, "30 d"], [90, "90 d"], [365, "1 year"], ["all", "All"]];
-  $: cutoff = range === "all" ? 0 : Date.now() - range * 86400000;
-  $: points = records.filter(record => Date.parse(record.receivedAt) >= cutoff).slice().sort((a, b) => Date.parse(a.receivedAt) - Date.parse(b.receivedAt));
-  $: times = points.map(p => Date.parse(p.receivedAt));
-  $: weights = points.map(p => p.weight);
-  $: fats = points.flatMap(p => typeof p.metrics?.bodyFat === "number" && Number.isFinite(p.metrics.bodyFat) ? [{ receivedAt: p.receivedAt, bodyFat: p.metrics.bodyFat }] : []);
-  $: first = times[0] ?? 0;
-  $: span = (times.at(-1) ?? first) - first || 1;
-  $: minWeight = Math.min(...weights) - 0.5;
-  $: weightSpan = Math.max(...weights) - minWeight + 0.5 || 1;
-  $: minFat = fats.length ? Math.min(...fats.map(p => p.bodyFat)) - 0.5 : 0;
-  $: fatSpan = fats.length ? Math.max(...fats.map(p => p.bodyFat)) - minFat + 0.5 : 1;
+  const cutoff = $derived(range === "all" ? 0 : Date.now() - range * 86400000);
+  const points = $derived(records.filter(record => Date.parse(record.receivedAt) >= cutoff).slice().sort((a, b) => Date.parse(a.receivedAt) - Date.parse(b.receivedAt)));
+  const times = $derived(points.map(p => Date.parse(p.receivedAt)));
+  const weights = $derived(points.map(p => p.weight));
+  const fats = $derived(points.flatMap(p => typeof p.metrics?.bodyFat === "number" && Number.isFinite(p.metrics.bodyFat) ? [{ receivedAt: p.receivedAt, bodyFat: p.metrics.bodyFat }] : []));
+  const first = $derived(times[0] ?? 0);
+  const span = $derived((times.at(-1) ?? first) - first || 1);
+  const minWeight = $derived(Math.min(...weights) - 0.5);
+  const weightSpan = $derived(Math.max(...weights) - minWeight + 0.5 || 1);
+  const minFat = $derived(fats.length ? Math.min(...fats.map(p => p.bodyFat)) - 0.5 : 0);
+  const fatSpan = $derived(fats.length ? Math.max(...fats.map(p => p.bodyFat)) - minFat + 0.5 : 1);
   const x = (date: string, start: number, duration: number) => 5 + (Date.parse(date) - start) / duration * 990;
   const y = (value: number, min: number, duration: number) => 192 - (value - min) / duration * 184;
-  $: weightPath = points.map(p => `${x(p.receivedAt, first, span)},${y(p.weight, minWeight, weightSpan)}`).join(" ");
-  $: fatPath = fats.map(p => `${x(p.receivedAt, first, span)},${y(p.bodyFat, minFat, fatSpan)}`).join(" ");
+  const weightPath = $derived(points.map(p => `${x(p.receivedAt, first, span)},${y(p.weight, minWeight, weightSpan)}`).join(" "));
+  const fatPath = $derived(fats.map(p => `${x(p.receivedAt, first, span)},${y(p.bodyFat, minFat, fatSpan)}`).join(" "));
 </script>
 
 <section class="panel chart-panel">
   <div class="section-heading"><h2 class="eyebrow">Weight</h2><div class="segments" aria-label="Chart range">
     {#each choices as choice}
-      <button class:active={range === choice[0]} aria-pressed={range === choice[0]} onclick={() => range = choice[0]}>{choice[1]}</button>
+      <button class={{ active: range === choice[0] }} aria-pressed={range === choice[0]} onclick={() => range = choice[0]}>{choice[1]}</button>
     {/each}
   </div></div>
   {#if points.length}

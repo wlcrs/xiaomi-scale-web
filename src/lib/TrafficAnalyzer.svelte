@@ -4,21 +4,20 @@
   import PacketInspector from "./PacketInspector.svelte";
   import { groupTraffic, type TrafficEntry } from "./core/traffic-analyzer.ts";
 
-  export let entries: TrafficEntry[];
-  export let onClear: () => void;
+  let { entries, onClear }: { entries: TrafficEntry[]; onClear: () => void } = $props();
 
-  let mode: "grouped" | "raw" = "grouped";
-  let filter: "all" | "miot" | "auth" | "adv" = "all";
+  let mode = $state<"grouped" | "raw">("grouped");
+  let filter = $state<"all" | "miot" | "auth" | "adv">("all");
 
-  $: grouped = groupTraffic(entries);
-  $: filteredGroups = grouped.filter(g => filter === "all" || g.category === filter);
-  $: filteredRaw = entries.filter(e => {
+  const grouped = $derived(groupTraffic(entries));
+  const filteredGroups = $derived(grouped.filter(g => filter === "all" || g.category === filter));
+  const filteredRaw = $derived(entries.filter(e => {
     if (filter === "all") return true;
     if (filter === "miot") return e.channel === "MIoT";
     if (filter === "auth") return e.channel === "0x0010" || e.channel === "0x0019";
     return e.direction === "adv";
-  });
-  $: visibleCount = mode === "grouped" ? filteredGroups.length : filteredRaw.length;
+  }));
+  const visibleCount = $derived(mode === "grouped" ? filteredGroups.length : filteredRaw.length);
 </script>
 
 <div class="diag-section">
@@ -26,15 +25,14 @@
     <h3>Bluetooth Traffic ({visibleCount})</h3>
     <div class="traffic-controls">
       <div class="traffic-filters" role="group" aria-label="View mode">
-        <button type="button" class="traffic-filter" class:active={mode === "grouped"} onclick={() => mode = "grouped"}>Messages</button>
-        <button type="button" class="traffic-filter" class:active={mode === "raw"} onclick={() => mode = "raw"}>Raw BLE</button>
+        <button type="button" class={["traffic-filter", { active: mode === "grouped" }]} onclick={() => mode = "grouped"}>Messages</button>
+        <button type="button" class={["traffic-filter", { active: mode === "raw" }]} onclick={() => mode = "raw"}>Raw BLE</button>
       </div>
       <div class="traffic-filters" role="group" aria-label="Filter traffic">
         {#each [["all", "All"], ["miot", "MIoT"], ["auth", "Auth"], ["adv", "ADV"]] as [key, label]}
           <button
             type="button"
-            class="traffic-filter"
-            class:active={filter === key}
+            class={["traffic-filter", { active: filter === key }]}
             onclick={() => filter = key as typeof filter}
           >{label}</button>
         {/each}

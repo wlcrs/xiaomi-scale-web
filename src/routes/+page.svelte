@@ -24,32 +24,32 @@
   import { errorMessage, type AppData, type BroadcastPart, type Connection, type Credentials, type FinalMeasurement, type LiveMeasurement, type Measurement, type MeasurementRecord, type Profile, type ProfileInput, type ProfileMismatch, type Reading, type ScaleDiagnostics, type ScaleStatus, type ScaleUnit, type Setup, type WorkMode } from "../lib/types.ts";
   import "./app.css";
 
-  let data: AppData = { profiles: [], selectedId: null, history: [] };
-  let setup: Setup | null = null, credentials: Credentials = { token: "", bleKey: "", mac: "" };
+  let data = $state<AppData>({ profiles: [], selectedId: null, history: [] });
+  let setup = $state<Setup | null>(null), credentials = $state<Credentials>({ token: "", bleKey: "", mac: "" });
   let store: ReturnType<typeof createLocalData>, controller: ReturnType<typeof createScaleController>;
-  let initialized = false;
-  let panel: "dashboard" | "settings" | "profile" | "diagnostics" = "dashboard", editing: Profile | null = null;
-  let connection: Connection = { status: "stopped", message: "Ready to connect." };
-  let reading: Reading | null = null, readingTimer: ReturnType<typeof setTimeout> | undefined;
-  let liveOpen = false, result: MeasurementRecord | null = null, notice = "";
-  let activeMode: Exclude<WorkMode, "normal"> | null = null;
-  let modeFinalWeight: number | null = null, modeFinalHeartRate: number | null = null;
-  let balanceState: { status: number; time: number; updatedAt: number } | null = null;
-  let babyState: { status: number; weight: number; adultWeight: number | null; combinedWeight: number | null; babyWeight: number | null } | null = null;
+  let initialized = $state(false);
+  let panel = $state<"dashboard" | "settings" | "profile" | "diagnostics">("dashboard"), editing = $state<Profile | null>(null);
+  let connection = $state<Connection>({ status: "stopped", message: "Ready to connect." });
+  let reading = $state<Reading | null>(null), readingTimer: ReturnType<typeof setTimeout> | undefined;
+  let liveOpen = $state(false), result = $state<MeasurementRecord | null>(null), notice = $state("");
+  let activeMode = $state<Exclude<WorkMode, "normal"> | null>(null);
+  let modeFinalWeight = $state<number | null>(null), modeFinalHeartRate = $state<number | null>(null);
+  let balanceState = $state<{ status: number; time: number; updatedAt: number } | null>(null);
+  let babyState = $state<{ status: number; weight: number; adultWeight: number | null; combinedWeight: number | null; babyWeight: number | null } | null>(null);
   let modeKeepAliveTimer: ReturnType<typeof setInterval> | undefined;
-  let liveStage: LiveResultStage | null = null;
+  let liveStage = $state<LiveResultStage | null>(null);
   let stageTimer: ReturnType<typeof setTimeout> | undefined;
-  let diagnostics: { time: string; message: string; error: boolean }[] = [];
-  let traffic: TrafficEntry[] = [];
+  let diagnostics = $state<{ time: string; message: string; error: boolean }[]>([]);
+  let traffic = $state<TrafficEntry[]>([]);
   let trafficSeq = 1;
   let broadcastSessions = new Map<string, Partial<Measurement> & { profile: number; timestamp: number }>();
-  let warnedBroadcastTime = false, menuOpen = false, statusMenuOpen = false;
-  let scaleStatus: ScaleStatus | null = null;
-  let scaleDiagnostics: ScaleDiagnostics | null = null;
-  let weighingAs = "auto";
-  let scaleBusy = false;
-  let profileMismatch: ProfileMismatch | null = null;
-  let settingsWarning = "";
+  let warnedBroadcastTime = false, menuOpen = $state(false), statusMenuOpen = $state(false);
+  let scaleStatus = $state<ScaleStatus | null>(null);
+  let scaleDiagnostics = $state<ScaleDiagnostics | null>(null);
+  let weighingAs = $state("auto");
+  let scaleBusy = $state(false);
+  let profileMismatch = $state<ProfileMismatch | null>(null);
+  let settingsWarning = $state("");
 
   function log(message: string, error = false) {
     diagnostics = [...diagnostics, { time: new Date().toLocaleTimeString(), message, error }].slice(-100);
@@ -569,7 +569,7 @@
         {#if ["connected", "listening", "connecting", "waiting"].includes(connection.status)}
           <div class="menu">
             <button class="header-status-button" aria-expanded={statusMenuOpen} onclick={() => { statusMenuOpen = !statusMenuOpen; menuOpen = false; }}>
-              <span class="connection-dot" class:online={connection.status === "connected" || connection.status === "listening"}></span>{connection.status === "listening" ? "listening" : connection.status === "connected" ? "connected" : "connecting"}
+              <span class={["connection-dot", { online: connection.status === "connected" || connection.status === "listening" }]}></span>{connection.status === "listening" ? "listening" : connection.status === "connected" ? "connected" : "connecting"}
             </button>
             {#if statusMenuOpen}
               <nav aria-label="Connection"><button class="icon-menu-item" onclick={() => { controller.stop(); statusMenuOpen = false; }}><Unplug size={15}/> Disconnect</button></nav>

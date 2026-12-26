@@ -7,19 +7,35 @@
   import type { TrafficEntry } from "./core/traffic-analyzer.ts";
   import type { Connection, Credentials, Profile, ScaleDiagnostics, ScaleStatus, Setup } from "./types.ts";
 
-  export let connection: Connection;
-  export let setup: Setup | null;
-  export let credentials: Credentials;
-  export let profiles: Profile[];
-  export let scaleStatus: ScaleStatus | null;
-  export let scaleDiagnostics: ScaleDiagnostics | null;
-  export let busy = false;
-  export let logs: { time: string; message: string; error: boolean }[];
-  export let traffic: TrafficEntry[];
-  export let onRefresh: () => void;
-  export let onClearLogs: () => void;
-  export let onClearTraffic: () => void;
-  export let onClose: () => void;
+  let {
+    connection,
+    setup,
+    credentials,
+    profiles,
+    scaleStatus,
+    scaleDiagnostics,
+    busy = false,
+    logs,
+    traffic,
+    onRefresh,
+    onClearLogs,
+    onClearTraffic,
+    onClose
+  }: {
+    connection: Connection;
+    setup: Setup | null;
+    credentials: Credentials;
+    profiles: Profile[];
+    scaleStatus: ScaleStatus | null;
+    scaleDiagnostics: ScaleDiagnostics | null;
+    busy?: boolean;
+    logs: { time: string; message: string; error: boolean }[];
+    traffic: TrafficEntry[];
+    onRefresh: () => void;
+    onClearLogs: () => void;
+    onClearTraffic: () => void;
+    onClose: () => void;
+  } = $props();
 
   const userTypeLabel = (t: number | null | undefined) =>
     t === 1 ? "Primary (1)" : t === 2 ? "Virtual (2)" : t === 3 ? "Visitor (3)" : t != null ? String(t) : "—";
@@ -39,7 +55,7 @@
     return `${diff > 0 ? "+" : ""}${diff}s vs browser`;
   }
 
-  $: activeStatus = scaleDiagnostics?.status ?? scaleStatus;
+  const activeStatus = $derived(scaleDiagnostics?.status ?? scaleStatus);
 </script>
 
 <section class="panel form-panel diag-panel">
@@ -70,7 +86,7 @@
     {#if activeStatus || scaleDiagnostics}
       <dl class="diag-kv">
         {#if scaleDiagnostics?.deviceInfo}
-          {@const info = scaleDiagnostics.deviceInfo}
+          {const info = $derived(scaleDiagnostics.deviceInfo)}
           <div><dt>Device</dt><dd>{[info.manufacturer, info.model].filter(Boolean).join(" ") || "—"}</dd></div>
           <div><dt>Firmware / HW</dt><dd>{info.firmwareRevision || "—"} / {info.hardwareRevision || "—"}</dd></div>
           <div><dt>Serial</dt><dd>{info.serialNo || "—"}</dd></div>
@@ -92,7 +108,7 @@
   <div class="diag-section">
     <h3>Active Scale User (siid 6)</h3>
     {#if scaleDiagnostics?.user}
-      {@const u = scaleDiagnostics.user}
+      {const u = $derived(scaleDiagnostics.user)}
       <dl class="diag-kv">
         <div><dt>Slot (duid)</dt><dd>{u.slot} · {userTypeLabel(u.userType)}</dd></div>
         <div><dt>Profile</dt><dd>{u.sex}, {u.age} yrs, {u.height} cm{u.weight ? `, ${u.weight.toFixed(1)} kg` : ""}{u.bfp ? `, ${u.bfp.toFixed(1)}% fat` : ""}</dd></div>
@@ -124,6 +140,6 @@
       <h3>Event Log</h3>
       <button class="button small icon-btn" onclick={onClearLogs}><Trash2 size={14}/> Clear</button>
     </div>
-    <ol class="diagnostics">{#each logs as item}<li class:error={item.error}><time>{item.time}</time> {item.message}</li>{/each}</ol>
+    <ol class="diagnostics">{#each logs as item}<li class={{ error: item.error }}><time>{item.time}</time> {item.message}</li>{/each}</ol>
   </div>
 </section>

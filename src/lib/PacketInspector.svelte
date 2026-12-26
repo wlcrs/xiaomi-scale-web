@@ -1,10 +1,9 @@
 <script lang="ts">
   import type { ByteSlice } from "./core/traffic-analyzer.ts";
 
-  export let hex: string;
-  export let slices: ByteSlice[];
+  let { hex, slices }: { hex: string; slices: ByteSlice[] } = $props();
 
-  let selected: number | null = null;
+  let selected = $state<number | null>(null);
 
   function toggle(index: number) {
     selected = selected === index ? null : index;
@@ -12,24 +11,22 @@
 </script>
 
 {#if slices.length}
-  <div class="byte-stream" class:has-selection={selected !== null}>
+  <div class={["byte-stream", { "has-selection": selected !== null }]}>
     {#each slices as s, i}
       <button
         type="button"
-        class="byte-chunk slice-c{i % 6}"
-        class:selected={selected === i}
+        class={["byte-chunk", `slice-c${i % 6}`, { selected: selected === i }]}
         onclick={() => toggle(i)}
         title="{s.label}: {s.value}"
       >{s.hex}</button>
     {/each}
   </div>
 
-  <div class="parsed-list" class:has-selection={selected !== null}>
+  <div class={["parsed-list", { "has-selection": selected !== null }]}>
     {#each slices as s, i}
       <button
         type="button"
-        class="parsed-row slice-c{i % 6}"
-        class:selected={selected === i}
+        class={["parsed-row", `slice-c${i % 6}`, { selected: selected === i }]}
         onclick={() => toggle(i)}
       >
         <span class="parsed-swatch" aria-hidden="true"></span>

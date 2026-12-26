@@ -1,9 +1,11 @@
 <script lang="ts">
-  import { onDestroy, onMount } from "svelte";
+  import { onDestroy, onMount, untrack } from "svelte";
 
-  export let state: "idle" | "measuring" | "stable" = "idle";
-  export let weightKg: number | null = null;
-  export let color: string = "currentColor";
+  let { state: rippleState = "idle", weightKg = null, color = "currentColor" }: {
+    state?: "idle" | "measuring" | "stable";
+    weightKg?: number | null;
+    color?: string;
+  } = $props();
 
   interface Ring {
     p: number;
@@ -49,35 +51,39 @@
     };
   }
 
-  let rings: Ring[] = Array.from({ length: MAX_RINGS }, (_, i) => resetRing(i / MAX_RINGS));
+  let rings = $state<Ring[]>(Array.from({ length: MAX_RINGS }, (_, i) => resetRing(i / MAX_RINGS)));
 
-  let halos: HaloRing[] = [
+  let halos = $state<HaloRing[]>([
     { baseR: 108, amp: 4, speed: 1.1, phase: 0, baseWidth: 4.5, baseOpacity: 0.55, filter: "url(#glow-soft)", r: 108, strokeWidth: 4.5, opacity: 0.55 },
     { baseR: 120, amp: 6, speed: 0.85, phase: 1.4, baseWidth: 2.5, baseOpacity: 0.38, filter: "url(#glow-soft)", r: 120, strokeWidth: 2.5, opacity: 0.38 },
     { baseR: 134, amp: 8, speed: 0.65, phase: 2.8, baseWidth: 1.5, baseOpacity: 0.24, filter: undefined, r: 134, strokeWidth: 1.5, opacity: 0.24 }
-  ];
+  ]);
 
-  let lockPulse = { active: false, t: 0, r: 98, opacity: 0 };
-  let prevState: typeof state = state;
-  let lastWeight: number | null = weightKg;
+  let lockPulse = $state({ active: false, t: 0, r: 98, opacity: 0 });
+  let prevState = untrack(() => rippleState);
+  let lastWeight = untrack(() => weightKg);
   let activityBoost = 0;
   let rafId = 0;
   let lastTs = 0;
   let elapsed = 0;
 
-  $: if (state !== prevState) {
-    if (prevState === "measuring" && state === "stable") {
-      lockPulse = { active: true, t: 0, r: 98, opacity: 0.75 };
+  $effect(() => {
+    if (rippleState !== prevState) {
+      if (prevState === "measuring" && rippleState === "stable") {
+        lockPulse = { active: true, t: 0, r: 98, opacity: 0.75 };
+      }
+      prevState = rippleState;
     }
-    prevState = state;
-  }
+  });
 
-  $: if (weightKg !== null && lastWeight !== null && Math.abs(weightKg - lastWeight) > 0.03) {
-    activityBoost = Math.min(0.3, activityBoost + 0.12);
-    lastWeight = weightKg;
-  } else if (weightKg !== null) {
-    lastWeight = weightKg;
-  }
+  $effect(() => {
+    if (weightKg !== null && lastWeight !== null && Math.abs(weightKg - lastWeight) > 0.03) {
+      activityBoost = Math.min(0.3, activityBoost + 0.12);
+      lastWeight = weightKg;
+    } else if (weightKg !== null) {
+      lastWeight = weightKg;
+    }
+  });
 
   function step(ts: number) {
     if (!lastTs) lastTs = ts;
@@ -89,7 +95,7 @@
     const weightFactor = weightKg !== null ? Math.min(1.5, Math.max(0, weightKg / 100)) : 0.4;
     const speed = 0.11 * (1 + weightFactor * 0.55 + activityBoost);
 
-    if (state === "measuring") {
+    if (rippleState === "measuring") {
       rings = rings.map(ring => {
         let p = ring.p + dt * speed;
         let next = ring;
@@ -111,7 +117,7 @@
       });
     }
 
-    if (state === "stable") {
+    if (rippleState === "stable") {
       halos = halos.map(h => {
         const s = Math.sin(elapsed * h.speed + h.phase);
         return {
@@ -167,7 +173,7 @@
     </filter>
   </defs>
 
-  <g id="rings-layer" style:opacity={state === "measuring" ? 1 : 0}>
+  <g id="rings-layer" style:opacity={rippleState === "measuring" ? 1 : 0}>
     {#each rings as ring}
       <circle
         cx={ring.cx}
@@ -181,7 +187,7 @@
     {/each}
   </g>
 
-  <g id="stable-halo-layer" style:opacity={state === "stable" ? 1 : 0}>
+  <g id="stable-halo-layer" style:opacity={rippleState === "stable" ? 1 : 0}>
     {#each halos as h}
       <circle
         cx="250"

@@ -19,37 +19,58 @@
   import TrendChart from "./TrendChart.svelte";
   import { metrics, formatMetric, metricDelta, metricRange, recordMetric, type MetricKey } from "./metrics.ts";
   import type { AppData, Connection, MeasurementRecord, Profile, Reading, ScaleStatus, ScaleUnit, WorkMode } from "./types.ts";
-  export let data: AppData;
-  export let connection: Connection;
-  export let reading: Reading | null;
-  export let scaleStatus: ScaleStatus | null = null;
-  export let isS400 = false;
-  export let scaleBusy = false;
-  export let onConnect: () => void;
-  export let onSelect: (id: string) => void;
-  export let onSetUnit: (unit: ScaleUnit) => void = () => {};
-  export let onSetHeartRate: (enabled: boolean) => void = () => {};
-  export let onSetWorkMode: (mode: WorkMode) => void = () => {};
-  export let onAdd: () => void;
-  export let onEdit: (person: Profile) => void;
-  export let onAssign: (id: string, personId: string) => boolean;
-  export let onEditRecord: (id: string, weight: number, ignoreImpedance: boolean) => boolean;
-  export let onDeleteRecord: (record: MeasurementRecord) => void;
-  export let onOpenRecord: (record: MeasurementRecord) => void;
-  export let onExportCsv: (personId: string | null) => void = () => {};
-  let showUnassigned = false;
-  let showAllMetrics = false;
-  let actionId: string | null = null;
-  let editingId: string | null = null;
-  let editWeight = "";
-  let ignoreImpedance = false;
-  let limit = 15;
-  $: person = data.profiles.find(p => p.id === data.selectedId);
-  $: personRecords = data.history.filter(record => record.personId === data.selectedId && data.selectedId !== null).slice().sort((a, b) => Date.parse(b.receivedAt) - Date.parse(a.receivedAt));
-  $: latest = personRecords[0];
-  $: previous = personRecords[1];
-  $: unassignedCount = data.history.filter(record => record.personId === null).length;
-  $: visible = showUnassigned ? data.history.filter(record => record.personId === null).slice().sort((a, b) => Date.parse(b.receivedAt) - Date.parse(a.receivedAt)) : personRecords;
+  let {
+    data,
+    connection,
+    reading,
+    scaleStatus = null,
+    isS400 = false,
+    scaleBusy = false,
+    onConnect,
+    onSelect,
+    onSetUnit = () => {},
+    onSetHeartRate = () => {},
+    onSetWorkMode = () => {},
+    onAdd,
+    onEdit,
+    onAssign,
+    onEditRecord,
+    onDeleteRecord,
+    onOpenRecord,
+    onExportCsv = () => {}
+  }: {
+    data: AppData;
+    connection: Connection;
+    reading: Reading | null;
+    scaleStatus?: ScaleStatus | null;
+    isS400?: boolean;
+    scaleBusy?: boolean;
+    onConnect: () => void;
+    onSelect: (id: string) => void;
+    onSetUnit?: (unit: ScaleUnit) => void;
+    onSetHeartRate?: (enabled: boolean) => void;
+    onSetWorkMode?: (mode: WorkMode) => void;
+    onAdd: () => void;
+    onEdit: (person: Profile) => void;
+    onAssign: (id: string, personId: string) => boolean;
+    onEditRecord: (id: string, weight: number, ignoreImpedance: boolean) => boolean;
+    onDeleteRecord: (record: MeasurementRecord) => void;
+    onOpenRecord: (record: MeasurementRecord) => void;
+    onExportCsv?: (personId: string | null) => void;
+  } = $props();
+  let showUnassigned = $state(false);
+  let showAllMetrics = $state(false);
+  let actionId = $state<string | null>(null);
+  let editingId = $state<string | null>(null);
+  let editWeight = $state("");
+  let ignoreImpedance = $state(false);
+  let limit = $state(15);
+  const person = $derived(data.profiles.find(p => p.id === data.selectedId));
+  const personRecords = $derived(data.history.filter(record => record.personId === data.selectedId && data.selectedId !== null).slice().sort((a, b) => Date.parse(b.receivedAt) - Date.parse(a.receivedAt)));
+  const latest = $derived(personRecords[0]);
+  const previous = $derived(personRecords[1]);
+  const unassignedCount = $derived(data.history.filter(record => record.personId === null).length);
+  const visible = $derived(showUnassigned ? data.history.filter(record => record.personId === null).slice().sort((a, b) => Date.parse(b.receivedAt) - Date.parse(a.receivedAt)) : personRecords);
   function startEdit(record: MeasurementRecord) {
     editingId = record.id;
     editWeight = String(record.weight);
@@ -57,19 +78,18 @@
   }
   const top: MetricKey[] = ["bmi", "bodyFat", "muscleMass", "water", "heartRate"];
   const remaining = (Object.keys(metrics) as MetricKey[]).filter(key => !top.includes(key));
-  $: visibleLatestKeys = showAllMetrics ? [...top, ...remaining] : top;
+  const visibleLatestKeys = $derived(showAllMetrics ? [...top, ...remaining] : top);
   const historyMetrics: MetricKey[] = ["bodyFat", "muscleMass", "water", "bmi"];
-  $: specialMode = isS400 && connection.status === "connected" && scaleStatus?.workMode && scaleStatus.workMode !== "normal" ? scaleStatus.workMode : null;
+  const specialMode = $derived(isS400 && connection.status === "connected" && scaleStatus?.workMode && scaleStatus.workMode !== "normal" ? scaleStatus.workMode : null);
 </script>
 
 <div class="dashboard">
   <div class="people-row">
     <div class="people">
       {#each data.profiles as profile}
-        {@const chosen = !specialMode && data.selectedId === profile.id}
+        {const chosen = $derived(!specialMode && data.selectedId === profile.id)}
         <button
-          class:chosen
-          class="person-chip"
+          class={["person-chip", { chosen }]}
           aria-pressed={chosen}
           title={chosen ? `Edit ${profile.name}` : `Select ${profile.name}`}
           onclick={() => {
@@ -89,18 +109,18 @@
     </div>
     {#if isS400}
       <div class="scale-modes">
-        <button class:chosen={specialMode === "visitor"} class="person-chip" aria-pressed={specialMode === "visitor"} disabled={scaleBusy || connection.status !== "connected"} title={connection.status === "connected" ? "Guest body-composition weigh-in (not saved to a profile)" : "Connect to the scale to use Visitor mode"} onclick={() => onSetWorkMode(specialMode === "visitor" ? "normal" : "visitor")}><span class="mini-avatar mode-avatar"><User size={14}/></span>Visitor</button>
-        <button class:chosen={specialMode === "once"} class="person-chip" aria-pressed={specialMode === "once"} disabled={scaleBusy || connection.status !== "connected"} title={connection.status === "connected" ? "Single measurement without profile binding" : "Connect to the scale to use Once mode"} onclick={() => onSetWorkMode(specialMode === "once" ? "normal" : "once")}><span class="mini-avatar mode-avatar"><Scale size={14}/></span>Once</button>
-        <button class:chosen={specialMode === "baby"} class="person-chip" aria-pressed={specialMode === "baby"} disabled={scaleBusy || connection.status !== "connected"} title={connection.status === "connected" ? "Baby weigh-in (adult + baby difference)" : "Connect to the scale to use Baby mode"} onclick={() => onSetWorkMode(specialMode === "baby" ? "normal" : "baby")}><span class="mini-avatar mode-avatar"><Baby size={14}/></span>Baby</button>
-        <button class:chosen={specialMode === "balance"} class="person-chip" aria-pressed={specialMode === "balance"} disabled={scaleBusy || connection.status !== "connected"} title={connection.status === "connected" ? "Timed one-foot balance test" : "Connect to the scale to use Balance test"} onclick={() => onSetWorkMode(specialMode === "balance" ? "normal" : "balance")}><span class="mini-avatar mode-avatar"><Timer size={14}/></span>Balance</button>
+        <button class={["person-chip", { chosen: specialMode === "visitor" }]} aria-pressed={specialMode === "visitor"} disabled={scaleBusy || connection.status !== "connected"} title={connection.status === "connected" ? "Guest body-composition weigh-in (not saved to a profile)" : "Connect to the scale to use Visitor mode"} onclick={() => onSetWorkMode(specialMode === "visitor" ? "normal" : "visitor")}><span class="mini-avatar mode-avatar"><User size={14}/></span>Visitor</button>
+        <button class={["person-chip", { chosen: specialMode === "once" }]} aria-pressed={specialMode === "once"} disabled={scaleBusy || connection.status !== "connected"} title={connection.status === "connected" ? "Single measurement without profile binding" : "Connect to the scale to use Once mode"} onclick={() => onSetWorkMode(specialMode === "once" ? "normal" : "once")}><span class="mini-avatar mode-avatar"><Scale size={14}/></span>Once</button>
+        <button class={["person-chip", { chosen: specialMode === "baby" }]} aria-pressed={specialMode === "baby"} disabled={scaleBusy || connection.status !== "connected"} title={connection.status === "connected" ? "Baby weigh-in (adult + baby difference)" : "Connect to the scale to use Baby mode"} onclick={() => onSetWorkMode(specialMode === "baby" ? "normal" : "baby")}><span class="mini-avatar mode-avatar"><Baby size={14}/></span>Baby</button>
+        <button class={["person-chip", { chosen: specialMode === "balance" }]} aria-pressed={specialMode === "balance"} disabled={scaleBusy || connection.status !== "connected"} title={connection.status === "connected" ? "Timed one-foot balance test" : "Connect to the scale to use Balance test"} onclick={() => onSetWorkMode(specialMode === "balance" ? "normal" : "balance")}><span class="mini-avatar mode-avatar"><Timer size={14}/></span>Balance</button>
       </div>
     {/if}
   </div>
-  <div class="dashboard-top" class:single={!!specialMode}>
+  <div class={["dashboard-top", { single: !!specialMode }]}>
     <section class="panel scale-panel">
       <h2 class="eyebrow">Scale</h2>
-      <div class:measuring={reading?.type === "live"} class="scale-display">
-        <div class="scale-weight" class:empty-weight={!reading}>{reading ? reading.weight.toFixed(1) : "--"}<span>kg</span></div>
+      <div class={["scale-display", { measuring: reading?.type === "live" }]}>
+        <div class={["scale-weight", { "empty-weight": !reading }]}>{reading ? reading.weight.toFixed(1) : "--"}<span>kg</span></div>
         <p>{reading?.status || connection.message}</p>
       </div>
       {#if !["connected", "listening", "connecting", "waiting"].includes(connection.status)}
@@ -126,13 +146,13 @@
       <section class="panel latest-panel">
       <div class="section-heading"><h2 class="eyebrow">Latest measurement{#if latest} · {new Date(latest.receivedAt).toLocaleString()}{/if}</h2>{#if latest}<button class="link-button icon-btn" onclick={() => showAllMetrics = !showAllMetrics} title={showAllMetrics ? "Show fewer measurements" : "See all measurements"}>{#if showAllMetrics}<Minimize2 size={14}/> Show less{:else}<Maximize2 size={14}/> See all{/if}</button>{/if}</div>
       {#if latest}
-        {@const weightDelta = metricDelta(latest, previous, "weight")}
+        {const weightDelta = $derived(metricDelta(latest, previous, "weight"))}
         <div class="latest-grid">
           <div class="metric-card">
             <div class="metric-value-row">
               <strong>{latest.weight.toFixed(1)} kg</strong>
               {#if weightDelta}
-                <span class="metric-delta {weightDelta.tone}" class:same={weightDelta.direction === "same"} title={weightDelta.label} aria-label={weightDelta.label}>
+                <span class={["metric-delta", weightDelta.tone, { same: weightDelta.direction === "same" }]} title={weightDelta.label} aria-label={weightDelta.label}>
                   {#if weightDelta.direction === "up"}
                     <svg class="delta-icon" viewBox="0 0 12 12" aria-hidden="true"><polygon points="6,1.5 11.2,10.5 0.8,10.5"/></svg>
                   {:else if weightDelta.direction === "down"}
@@ -146,14 +166,14 @@
             <span>Weight</span>
           </div>
           {#each visibleLatestKeys as key}
-            {@const delta = metricDelta(latest, previous, key)}
-            {@const range = metricRange(key, recordMetric(latest, key), person?.sex ?? "male", latest.metrics?.bodyScorePenalties)}
-            {@const showBodyType = key === "bodyType" && !!latest.metrics?.bodyType}
-            <div class="metric-card" class:has-gauge={range !== null || showBodyType}>
+            {const delta = $derived(metricDelta(latest, previous, key))}
+            {const range = $derived(metricRange(key, recordMetric(latest, key), person?.sex ?? "male", latest.metrics?.bodyScorePenalties))}
+            {const showBodyType = $derived(key === "bodyType" && !!latest.metrics?.bodyType)}
+            <div class={["metric-card", { "has-gauge": range !== null || showBodyType }]}>
               <div class="metric-value-row">
                 <strong>{formatMetric(recordMetric(latest, key), key)}</strong>
                 {#if delta}
-                  <span class="metric-delta {delta.tone}" class:same={delta.direction === "same"} title={delta.label} aria-label={delta.label}>
+                  <span class={["metric-delta", delta.tone, { same: delta.direction === "same" }]} title={delta.label} aria-label={delta.label}>
                     {#if delta.direction === "up"}
                       <svg class="delta-icon" viewBox="0 0 12 12" aria-hidden="true"><polygon points="6,1.5 11.2,10.5 0.8,10.5"/></svg>
                     {:else if delta.direction === "down"}

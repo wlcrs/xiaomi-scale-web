@@ -1,5 +1,5 @@
 <script lang="ts">
-  export let sex = "";
+  let { sex = "" }: { sex?: string } = $props();
 </script>
 
 <svg viewBox="0 0 64 64" aria-hidden="true">

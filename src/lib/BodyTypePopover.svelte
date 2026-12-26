@@ -1,7 +1,9 @@
 <script lang="ts">
-  export let bodyType: string;
-  export let bmi: number | undefined = undefined;
-  export let bodyFat: number | undefined = undefined;
+  let { bodyType, bmi = undefined, bodyFat = undefined }: {
+    bodyType: string;
+    bmi?: number;
+    bodyFat?: number;
+  } = $props();
 
   type CellId =
     | "athletic"
@@ -31,7 +33,7 @@
     return null;
   }
 
-  $: active = resolveActiveCell();
+  const active = $derived(resolveActiveCell());
 </script>
 
 <div class="gauge-popover body-type-popover" role="tooltip">
@@ -50,17 +52,17 @@
         <polyline points="4,8 1,2 1,142 178,142 172,138" fill="none" stroke="#8592a6" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" />
       </svg>
       <div class="bt-grid">
-        <div class="bt-cell bt-athletic" class:active={active === "athletic"}>Athletic</div>
-        <div class="bt-cell bt-overweight-top" class:active={active === "overweight-top"}>Overweight</div>
-        <div class="bt-cell bt-obese" class:active={active === "obese"}>Obese</div>
-        <div class="bt-cell bt-muscular" class:active={active === "muscular"}>Muscular</div>
-        <div class="bt-cell bt-fit" class:active={active === "fit"}>Fit</div>
-        <div class="bt-cell bt-overweight-mid" class:active={active === "overweight-mid"}>Overweight</div>
-        <div class="bt-cell bt-slim-muscular" class:active={active === "slim-muscular"}>Slim &amp; muscular</div>
-        <div class="bt-cell bt-slim" class:active={active === "slim"}>Slim</div>
-        <div class="bt-cell bt-invisibly-obese" class:active={active === "invisibly-obese"}>Invisibly obese</div>
-        <div class="bt-cell bt-underweight" class:active={active === "underweight"}>Underweight</div>
-        <div class="bt-cell bt-lean" class:active={active === "lean"}>Lean</div>
+        <div class={["bt-cell bt-athletic", { active: active === "athletic" }]}>Athletic</div>
+        <div class={["bt-cell bt-overweight-top", { active: active === "overweight-top" }]}>Overweight</div>
+        <div class={["bt-cell bt-obese", { active: active === "obese" }]}>Obese</div>
+        <div class={["bt-cell bt-muscular", { active: active === "muscular" }]}>Muscular</div>
+        <div class={["bt-cell bt-fit", { active: active === "fit" }]}>Fit</div>
+        <div class={["bt-cell bt-overweight-mid", { active: active === "overweight-mid" }]}>Overweight</div>
+        <div class={["bt-cell bt-slim-muscular", { active: active === "slim-muscular" }]}>Slim &amp; muscular</div>
+        <div class={["bt-cell bt-slim", { active: active === "slim" }]}>Slim</div>
+        <div class={["bt-cell bt-invisibly-obese", { active: active === "invisibly-obese" }]}>Invisibly obese</div>
+        <div class={["bt-cell bt-underweight", { active: active === "underweight" }]}>Underweight</div>
+        <div class={["bt-cell bt-lean", { active: active === "lean" }]}>Lean</div>
       </div>
     </div>
     <div class="bt-x-axis">

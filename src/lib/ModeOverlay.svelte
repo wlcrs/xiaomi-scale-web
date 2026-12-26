@@ -6,23 +6,38 @@
   import ScaleRippleSvg from "./ScaleRippleSvg.svelte";
   import type { Connection, Reading, WorkMode } from "./types.ts";
 
-  export let mode: Exclude<WorkMode, "normal">;
-  export let connection: Connection;
-  export let reading: Reading | null = null;
-  export let finalWeight: number | null = null;
-  export let finalHeartRate: number | null = null;
-  export let balanceState: { status: number; time: number; updatedAt: number } | null = null;
-  export let babyState: { status: number; weight: number; adultWeight: number | null; combinedWeight: number | null; babyWeight: number | null } | null = null;
-  export let notice = "";
-  export let onDismiss: () => void = () => {};
-  export let onReconnect: () => void = () => {};
-  export let onRetryMode: () => void = () => {};
-  export let onClose: () => void;
+  let {
+    mode,
+    connection,
+    reading = null,
+    finalWeight = null,
+    finalHeartRate = null,
+    balanceState = null,
+    babyState = null,
+    notice = "",
+    onDismiss = () => {},
+    onReconnect = () => {},
+    onRetryMode = () => {},
+    onClose
+  }: {
+    mode: Exclude<WorkMode, "normal">;
+    connection: Connection;
+    reading?: Reading | null;
+    finalWeight?: number | null;
+    finalHeartRate?: number | null;
+    balanceState?: { status: number; time: number; updatedAt: number } | null;
+    babyState?: { status: number; weight: number; adultWeight: number | null; combinedWeight: number | null; babyWeight: number | null } | null;
+    notice?: string;
+    onDismiss?: () => void;
+    onReconnect?: () => void;
+    onRetryMode?: () => void;
+    onClose: () => void;
+  } = $props();
 
   let dialog: HTMLDialogElement;
-  let onceWeight: number | null = null;
+  let onceWeight = $state<number | null>(null);
   let lastReadingRef: Reading | null = null;
-  let elapsedSec = 0;
+  let elapsedSec = $state(0);
   let timerHandle: ReturnType<typeof setInterval> | undefined;
 
   onMount(() => dialog.showModal());
@@ -41,40 +56,47 @@
     clearInterval(timerHandle);
   }
 
-  $: if (reading && reading !== lastReadingRef) {
-    lastReadingRef = reading;
-    const isStable = reading.type !== "broadcast" && reading.stable;
-    if (mode === "once" && isStable && onceWeight === null && reading.weight > 0) {
-      onceWeight = reading.weight;
+  $effect(() => {
+    if (reading && reading !== lastReadingRef) {
+      lastReadingRef = reading;
+      const isStable = reading.type !== "broadcast" && reading.stable;
+      if (mode === "once" && isStable && onceWeight === null && reading.weight > 0) {
+        onceWeight = reading.weight;
+      }
     }
-  }
+  });
 
-  $: if (mode === "once" && finalWeight !== null && onceWeight === null) {
-    onceWeight = finalWeight;
-  }
+  $effect(() => {
+    if (mode === "once" && finalWeight !== null && onceWeight === null) {
+      onceWeight = finalWeight;
+    }
+  });
 
-  $: disconnected = connection.status !== "connected";
-  $: hasResult = (mode === "visitor" && finalWeight !== null)
+  const disconnected = $derived(connection.status !== "connected");
+  const hasResult = $derived((mode === "visitor" && finalWeight !== null)
     || (mode === "once" && onceWeight !== null)
     || (mode === "baby" && babyState !== null && babyState.status === 4)
-    || (mode === "balance" && balanceState !== null && balanceState.status !== 0);
+    || (mode === "balance" && balanceState !== null && balanceState.status !== 0));
 
-  $: if (disconnected) {
-    clearInterval(timerHandle);
-  } else if (mode === "balance" && balanceState) {
-    clearInterval(timerHandle);
-    if (balanceState.status === 0) {
-      const started = balanceState.updatedAt - balanceState.time * 1000;
-      elapsedSec = balanceState.time;
-      timerHandle = setInterval(() => {
-        elapsedSec = Math.max(0, (Date.now() - started) / 1000);
-      }, 100);
-    } else {
-      elapsedSec = balanceState.time;
+  $effect(() => {
+    if (disconnected) {
+      clearInterval(timerHandle);
+    } else if (mode === "balance" && balanceState) {
+      clearInterval(timerHandle);
+      if (balanceState.status === 0) {
+        const started = balanceState.updatedAt - balanceState.time * 1000;
+        elapsedSec = balanceState.time;
+        timerHandle = setInterval(() => {
+          elapsedSec = Math.max(0, (Date.now() - started) / 1000);
+        }, 100);
+      } else {
+        elapsedSec = balanceState.time;
+      }
     }
-  }
+    return () => clearInterval(timerHandle);
+  });
 
-  $: statusText = (() => {
+  const statusText = $derived.by(() => {
     if (disconnected && !hasResult) {
       if (connection.status === "connecting") return "Reconnecting to scale…";
       return "Scale went to sleep — step on it to wake up";
@@ -105,9 +127,9 @@
     if (balanceState.status === 2) return "Balance test timed out";
     if (balanceState.status === 3) return "Over weight limit";
     return "Balance test complete";
-  })();
+  });
 
-  $: displayNumber = (() => {
+  const displayNumber = $derived.by(() => {
     if (mode === "balance") {
       if (!balanceState) return "--";
       return balanceState.status === 0 ? elapsedSec.toFixed(1) : String(balanceState.time);
@@ -122,13 +144,13 @@
     }
     if (finalWeight !== null) return finalWeight.toFixed(1);
     return reading ? reading.weight.toFixed(1) : "--";
-  })();
+  });
 
-  $: displayUnit = mode === "balance" ? "sec" : "kg";
-  $: isLive = !disconnected && ((mode === "balance" && balanceState?.status === 0) || (mode === "baby" && (babyState?.status === 0 || babyState?.status === 2)) || (reading?.type === "live" && !reading.stable));
-  $: isDone = disconnected || hasResult;
-  $: rippleState = (isLive ? "measuring" : !disconnected && hasResult ? "stable" : "idle") as "idle" | "measuring" | "stable";
-  $: rippleWeight = mode === "balance" ? (balanceState ? Math.min(120, 40 + balanceState.time * 2) : null) : (reading?.weight ?? babyState?.weight ?? null);
+  const displayUnit = $derived(mode === "balance" ? "sec" : "kg");
+  const isLive = $derived(!disconnected && ((mode === "balance" && balanceState?.status === 0) || (mode === "baby" && (babyState?.status === 0 || babyState?.status === 2)) || (reading?.type === "live" && !reading.stable)));
+  const isDone = $derived(disconnected || hasResult);
+  const rippleState = $derived<"idle" | "measuring" | "stable">(isLive ? "measuring" : !disconnected && hasResult ? "stable" : "idle");
+  const rippleWeight = $derived(mode === "balance" ? (balanceState ? Math.min(120, 40 + balanceState.time * 2) : null) : (reading?.weight ?? babyState?.weight ?? null));
 </script>
 
 <dialog
@@ -180,7 +202,7 @@
       {/if}
     </div>
 
-    <div class="mode-ring" class:live={isLive} class:done={isDone}>
+    <div class={["mode-ring", { live: isLive, done: isDone }]}>
       <ScaleRippleSvg state={rippleState} weightKg={rippleWeight} color="var(--mode-ring)"/>
       <div class="mode-ring-inner" aria-live="polite">
         <strong>{displayNumber}</strong>

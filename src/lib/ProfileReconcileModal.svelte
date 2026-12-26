@@ -1,17 +1,19 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import ArrowRight from "@lucide/svelte/icons/arrow-right";
   import X from "@lucide/svelte/icons/x";
   import BodyComposition from "./core/body-composition.ts";
   import type { Profile, ProfileMismatch } from "./types.ts";
 
-  export let mismatch: ProfileMismatch;
-  export let profiles: Profile[];
-  export let busy = false;
-  export let onUseWebsite: () => void;
-  export let onUseScale: () => void;
-  export let onChangeSlot: (slot: number) => void;
-  export let onDismiss: () => void;
+  let { mismatch, profiles, busy = false, onUseWebsite, onUseScale, onChangeSlot, onDismiss }: {
+    mismatch: ProfileMismatch;
+    profiles: Profile[];
+    busy?: boolean;
+    onUseWebsite: () => void;
+    onUseScale: () => void;
+    onChangeSlot: (slot: number) => void;
+    onDismiss: () => void;
+  } = $props();
 
   let dialog: HTMLDialogElement;
   onMount(() => dialog.showModal());
@@ -23,12 +25,12 @@
     return n <= 255 ? n : 1;
   }
 
-  let newSlot: number | string = nextFreeSlot();
-  $: siteAge = BodyComposition.ageOn(mismatch.site.birthday);
-  $: siteHeight = Math.round(mismatch.site.height);
-  $: sexDiff = mismatch.site.sex !== mismatch.scale.sex;
-  $: ageDiff = siteAge !== mismatch.scale.age;
-  $: heightDiff = siteHeight !== mismatch.scale.height;
+  let newSlot = $state<number | string>(untrack(() => nextFreeSlot()));
+  const siteAge = $derived(BodyComposition.ageOn(mismatch.site.birthday));
+  const siteHeight = $derived(Math.round(mismatch.site.height));
+  const sexDiff = $derived(mismatch.site.sex !== mismatch.scale.sex);
+  const ageDiff = $derived(siteAge !== mismatch.scale.age);
+  const heightDiff = $derived(siteHeight !== mismatch.scale.height);
 </script>
 
 <dialog bind:this={dialog} class="reconcile-dialog" aria-labelledby="reconcile-title" oncancel={(e) => { e.preventDefault(); onDismiss(); }}>
@@ -42,17 +44,17 @@
     <div class="reconcile-col">
       <h3>On the scale (Slot {mismatch.slot})</h3>
       <dl>
-        <div><dt>Sex</dt><dd class:diff={sexDiff}>{mismatch.scale.sex}</dd></div>
-        <div><dt>Age</dt><dd class:diff={ageDiff}>{mismatch.scale.age} yrs</dd></div>
-        <div><dt>Height</dt><dd class:diff={heightDiff}>{mismatch.scale.height} cm</dd></div>
+        <div><dt>Sex</dt><dd class={{ diff: sexDiff }}>{mismatch.scale.sex}</dd></div>
+        <div><dt>Age</dt><dd class={{ diff: ageDiff }}>{mismatch.scale.age} yrs</dd></div>
+        <div><dt>Height</dt><dd class={{ diff: heightDiff }}>{mismatch.scale.height} cm</dd></div>
       </dl>
     </div>
     <div class="reconcile-col">
       <h3>On website ({mismatch.site.name})</h3>
       <dl>
-        <div><dt>Sex</dt><dd class:diff={sexDiff}>{mismatch.site.sex}</dd></div>
-        <div><dt>Age</dt><dd class:diff={ageDiff}>{siteAge} yrs</dd></div>
-        <div><dt>Height</dt><dd class:diff={heightDiff}>{siteHeight} cm</dd></div>
+        <div><dt>Sex</dt><dd class={{ diff: sexDiff }}>{mismatch.site.sex}</dd></div>
+        <div><dt>Age</dt><dd class={{ diff: ageDiff }}>{siteAge} yrs</dd></div>
+        <div><dt>Height</dt><dd class={{ diff: heightDiff }}>{siteHeight} cm</dd></div>
       </dl>
     </div>
   </div>

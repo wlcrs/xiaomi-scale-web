@@ -1,7 +1,6 @@
 <script lang="ts">
   import type { MetricRange } from "./metrics.ts";
-  export let range: MetricRange;
-  export let title: string;
+  let { range, title }: { range: MetricRange; title: string } = $props();
 
   const cx = 90, cy = 86, r = 64;
   const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -14,9 +13,9 @@
     return `M ${p1.x.toFixed(2)} ${p1.y.toFixed(2)} A ${r} ${r} 0 0 1 ${p2.x.toFixed(2)} ${p2.y.toFixed(2)}`;
   }
 
-  $: needleAngle = angleFor(range.value);
-  $: needleTip = pt(needleAngle, r - 6);
-  $: marker = pt(needleAngle, r);
+  const needleAngle = $derived(angleFor(range.value));
+  const needleTip = $derived(pt(needleAngle, r - 6));
+  const marker = $derived(pt(needleAngle, r));
 </script>
 
 <div class="gauge-popover" role="tooltip">

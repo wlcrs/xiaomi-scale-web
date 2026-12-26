@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import BluetoothSearching from "@lucide/svelte/icons/bluetooth-searching";
   import Download from "@lucide/svelte/icons/download";
   import Save from "@lucide/svelte/icons/save";
@@ -7,15 +8,27 @@
   import X from "@lucide/svelte/icons/x";
   import type { Credentials, Setup } from "./types.ts";
   import S400 from "./core/protocol.ts";
-  export let setup: Setup | null;
-  export let credentials: Credentials;
-  export let warning = "";
-  export let onChoose: () => void;
-  export let onSave: (credentials: Credentials) => boolean;
-  export let onForget: () => boolean;
-  export let onExportBackup: () => void = () => {};
-  export let onImportBackup: (text: string) => void = () => {};
-  export let onClose: () => void;
+  let {
+    setup,
+    credentials,
+    warning = "",
+    onChoose,
+    onSave,
+    onForget,
+    onExportBackup = () => {},
+    onImportBackup = () => {},
+    onClose
+  }: {
+    setup: Setup | null;
+    credentials: Credentials;
+    warning?: string;
+    onChoose: () => void;
+    onSave: (credentials: Credentials) => boolean;
+    onForget: () => boolean;
+    onExportBackup?: () => void;
+    onImportBackup?: (text: string) => void;
+    onClose: () => void;
+  } = $props();
   let backupInput: HTMLInputElement;
   async function handleFile(event: Event, handler: (text: string) => void) {
     const input = event.currentTarget as HTMLInputElement;
@@ -24,11 +37,12 @@
     if (!file) return;
     handler(await file.text());
   }
-  let token = credentials.token;
-  let bleKey = credentials.bleKey;
-  let mac = credentials.mac;
-  $: tokenValid = S400.isTokenFormat(token);
-  $: keyValid = S400.isBleKeyFormat(bleKey);
+  const initialCredentials = untrack(() => credentials);
+  let token = $state(initialCredentials.token);
+  let bleKey = $state(initialCredentials.bleKey);
+  let mac = $state(initialCredentials.mac);
+  const tokenValid = $derived(S400.isTokenFormat(token));
+  const keyValid = $derived(S400.isBleKeyFormat(bleKey));
   function download() {
     if (!tokenValid || !keyValid) return;
     const data = { token: S400.normalizeCredential(token), bindkey: S400.normalizeCredential(bleKey) };

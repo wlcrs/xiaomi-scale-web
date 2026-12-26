@@ -1,19 +1,23 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import Save from "@lucide/svelte/icons/save";
   import Trash2 from "@lucide/svelte/icons/trash-2";
   import X from "@lucide/svelte/icons/x";
   import type { Profile, ProfileInput } from "./types.ts";
-  export let person: Profile | null = null;
-  export let profiles: Profile[] = [];
-  export let onSave: (value: ProfileInput) => void;
-  export let onCancel: () => void;
-  export let onDelete: (person: Profile) => void;
-  let name = person?.name ?? "";
-  let sex: string = person?.sex ?? "";
-  let birthday = person?.birthday ?? "";
-  let height = person?.height ?? "";
-  let mode = person?.mode ?? "xiaomi_home";
-  let scaleProfileId: number | string = person?.scaleProfileId ?? "";
+  let { person = null, profiles = [], onSave, onCancel, onDelete }: {
+    person?: Profile | null;
+    profiles?: Profile[];
+    onSave: (value: ProfileInput) => void;
+    onCancel: () => void;
+    onDelete: (person: Profile) => void;
+  } = $props();
+  const initialPerson = untrack(() => person);
+  let name = $state(initialPerson?.name ?? "");
+  let sex = $state<string>(initialPerson?.sex ?? "");
+  let birthday = $state(initialPerson?.birthday ?? "");
+  let height = $state<number | string>(initialPerson?.height ?? "");
+  let mode = $state(initialPerson?.mode ?? "xiaomi_home");
+  let scaleProfileId = $state<number | string>(initialPerson?.scaleProfileId ?? "");
 
   function assignNextSlot() {
     const used = new Set(profiles.filter(p => p.id !== person?.id && p.scaleProfileId !== null).map(p => p.scaleProfileId!));
